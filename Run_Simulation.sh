@@ -13,16 +13,29 @@ set -euo pipefail
 unset SLURM_EXPORT_ENV
 cd "${SLURM_SUBMIT_DIR:-$(pwd)}"
 
-module load git cmake likwid intel/2023.2.1 intelmpi/2021.16.0 2>/dev/null \
-    || module load git cmake likwid intel/2025.2.0 intelmpi/2021.16.0
+module load python git cmake likwid intel/2023.2.1 intelmpi/2021.16.0 2>/dev/null \
+    || module load python git cmake likwid intel/2025.2.0 intelmpi/2021.16.0
 
 VENV="${PWD}/.venv-discostic"
-if [ ! -d "${VENV}" ]; then
-    /usr/bin/python3 -m venv "${VENV}"
+# Fritz has no python3-devel, so a venv built from /usr/bin/python3 cannot
+# compile pycachesim (Kerncraft dependency: Python.h is missing). The loaded
+# python module is miniforge and ships headers. The Intel module sets CC=icx,
+# which is the compiler that failed that extension build; use gcc for it.
+_venv_has_headers() {
+    [ -x "$1" ] && "$1" -c 'import os, sysconfig; p=sysconfig.get_path("include"); raise SystemExit(0 if os.path.isfile(os.path.join(p, "Python.h")) else 1)'
+}
+if ! _venv_has_headers "${VENV}/bin/python"; then
+    if [ -d "${VENV}" ]; then
+        echo "Recreating ${VENV}: current interpreter has no Python.h"
+        rm -rf "${VENV}"
+    fi
+    python3 -c 'import os, sysconfig; p=sysconfig.get_path("include"); raise SystemExit(0 if os.path.isfile(os.path.join(p, "Python.h")) else 1)' \
+        || { echo "ERROR: python3 ($(command -v python3)) has no Python.h. Load the python module (miniforge)." >&2; exit 1; }
+    python3 -m venv "${VENV}"
 fi
 # shellcheck disable=SC1091
 source "${VENV}/bin/activate"
-python -c "import kerncraft" 2>/dev/null || python -m pip install --quiet kerncraft numpy osaca
+python -c "import kerncraft" 2>/dev/null || CC=gcc CXX=g++ python -m pip install --quiet setuptools kerncraft numpy osaca
 
 cfg_val() {
     awk -F= -v key="$1" '

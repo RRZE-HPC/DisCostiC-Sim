@@ -473,30 +473,73 @@ def sacct_main(job_id: int) -> tuple[str, str]:
     return "UNKNOWN", "?"
 
 
+def parse_scontrol_job(text: str) -> tuple[str, str]:
+    state, exit_code = "UNKNOWN", "?"
+    for token in text.split():
+        if token.startswith("JobState="):
+            state = token.split("=", 1)[1]
+        elif token.startswith("ExitCode="):
+            exit_code = token.split("=", 1)[1]
+    return state, exit_code
+
+
+def scontrol_main(job_id: int) -> tuple[str, str]:
+    proc = run(["scontrol", "show", "job", str(job_id)])
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return "UNKNOWN", "?"
+    return parse_scontrol_job(proc.stdout)
+
+
+def job_state(job_id: int) -> tuple[str, str]:
+    # sacct reads slurmdbd. On Fritz that database can refuse connections while
+    # slurmctld still has the job, so scontrol is the fallback.
+    state, exit_code = sacct_main(job_id)
+    if state != "UNKNOWN":
+        return state, exit_code
+    return scontrol_main(job_id)
+
+
 def wait_for_job(job_id: int, label: str, poll_interval: int, heartbeat: int) -> None:
     log(f"Waiting for job {job_id} ({label})")
     started = time.monotonic()
     last_heartbeat = started
+    unknown_since: float | None = None
 
     while True:
         if in_squeue(job_id):
+            unknown_since = None
             now = time.monotonic()
             if now - last_heartbeat >= heartbeat:
-                state, exit_code = sacct_main(job_id)
+                state, exit_code = job_state(job_id)
                 elapsed = int(now - started)
-                log(f"  still active after {elapsed}s (sacct: {state}, exit={exit_code})")
+                log(f"  still active after {elapsed}s (state={state}, exit={exit_code})")
                 last_heartbeat = now
             time.sleep(poll_interval)
             continue
 
-        state, exit_code = sacct_main(job_id)
+        state, exit_code = job_state(job_id)
         if state in ACTIVE_STATES:
+            unknown_since = None
             time.sleep(poll_interval)
             continue
 
         if state in SUCCESS_STATES:
             log(f"Job {job_id} COMPLETED (exit={exit_code})")
             return
+
+        # Left the queue with no terminal state yet: slurmdbd lag, or sacct
+        # cannot reach the accounting database and scontrol has not caught up.
+        if state == "UNKNOWN":
+            now = time.monotonic()
+            if unknown_since is None:
+                unknown_since = now
+                log(
+                    f"  job {job_id} left the queue but Slurm has no terminal state yet; "
+                    "retrying"
+                )
+            if now - unknown_since < 120:
+                time.sleep(poll_interval)
+                continue
 
         raise RuntimeError(
             f"Job {job_id} ({label}) ended with state={state!r}, exit={exit_code}. "
