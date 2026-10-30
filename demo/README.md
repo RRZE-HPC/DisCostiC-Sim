@@ -44,10 +44,13 @@ module load intel/2023.2.1 intelmpi/2021.16.0 python git cmake likwid
 
 python3 run_job_chain.py --dry-run --stages 1,2,3,4,5
 python3 run_job_chain.py --stages 1,2,3,4,5
+python3 run_job_chain.py --slurm-deps --stages 1,2,3,4,5
 python3 generate_figures.py --stages 1,2,3,4,5   # 1_triad: shared/scripts/generate_figures.py
 ```
 
 The chain skips steps whose artifacts already verify. Use `--force` to re-run them. `5_collectives` uses `--stages 1,2` and generates figures for stage 1 only.
+
+`--slurm-deps` submits the selected steps at once with `sbatch --dependency=afterok` and exits, so the chain continues if the terminal closes. The benchmark build, and HEAT penalty calibration, are submitted as one-task jobs in that same chain. This mode does not re-check output artifacts after each job; a non-zero job exit stops the rest. Job ids are written to `chain-logs/last-submission.txt`. `5_collectives` uses `--slurm-deps --stages 1,2`.
 
 Regenerate figures from existing artifacts (run from `demo/`):
 

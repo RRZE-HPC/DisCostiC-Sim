@@ -50,10 +50,11 @@ bash shared/scripts/build_benchmark.sh
 
 python3 run_job_chain.py --dry-run --stages 1,2,3,4,5
 python3 run_job_chain.py --stages 1,2,3,4,5
+python3 run_job_chain.py --slurm-deps --stages 1,2,3,4,5
 python3 generate_figures.py --stages 1,2,3,4,5
 ```
 
-Submit SLURM jobs from inside `demo/4_raytracing-opticalflow/`. The chain skips steps whose artifacts already verify. Use `--force` to re-run them.
+Submit SLURM jobs from inside `demo/4_raytracing-opticalflow/`. The chain skips steps whose artifacts already verify. Use `--force` to re-run them. `--slurm-deps` submits that same order with Slurm `afterok` dependencies and exits. It does not re-check artifacts after each job. Job ids are written to `chain-logs/last-submission.txt`.
 
 ### Measured command line
 

@@ -63,10 +63,11 @@ module load intel/2023.2.1 intelmpi/2021.16.0 python git cmake likwid
 
 python3 run_job_chain.py --dry-run --stages 1,2
 python3 run_job_chain.py --stages 1,2
+python3 run_job_chain.py --slurm-deps --stages 1,2
 python3 generate_figures.py --stages 1
 ```
 
-Submit SLURM jobs from inside `demo/5_collectives/`. The chain skips steps whose artifacts already verify. Use `--force` to re-run them.
+Submit SLURM jobs from inside `demo/5_collectives/`. The chain skips steps whose artifacts already verify. Use `--force` to re-run them. `--slurm-deps` submits that same order with Slurm `afterok` dependencies and exits. It does not re-check artifacts after each job. Job ids are written to `chain-logs/last-submission.txt`.
 
 Stage 2 traces:
 

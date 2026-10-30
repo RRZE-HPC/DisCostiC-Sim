@@ -67,10 +67,11 @@ module load intel/2023.2.1 intelmpi/2021.16.0 python git cmake likwid
 
 python3 run_job_chain.py --dry-run --stages 1,2,3,4,5
 python3 run_job_chain.py --stages 1,2,3,4,5
+python3 run_job_chain.py --slurm-deps --stages 1,2,3,4,5
 python3 generate_figures.py --stages 1,2,3,4,5
 ```
 
-Submit SLURM jobs from inside `demo/2_heat/`. The chain runs the base campaign (`penalty = 0`), then `calibrate_penalties.py`, then penalty simulations for pairs listed in `penalty_active.tsv`. Use `--force` to re-run a step that already verifies.
+Submit SLURM jobs from inside `demo/2_heat/`. The chain runs the base campaign (`penalty = 0`), then `calibrate_penalties.py`, then penalty simulations for pairs listed in `penalty_active.tsv`. Use `--force` to re-run a step that already verifies. `--slurm-deps` submits that same order with Slurm `afterok` dependencies and exits, including penalty calibration as a one-task job between the base campaign and the penalty simulations. It does not re-check artifacts after each job. Job ids are written to `chain-logs/last-submission.txt`.
 
 Job time limits use a 10-minute floor. When a previous run of the same job took more than 5 minutes, `--time` is twice that elapsed time.
 

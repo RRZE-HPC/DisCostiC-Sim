@@ -2,6 +2,7 @@
 #    \Copyright © 2026 HPC, FAU Erlangen-Nuremberg. All rights reserved.
 #
 # Purpose: Submit collectives-demo SLURM jobs sequentially; advance on COMPLETED and halt on failure.
+#          --slurm-deps submits the same order at once with afterok dependencies, then exits.
 #          Do not invoke this chain until the user asks to run jobs.
 
 from __future__ import annotations
@@ -19,6 +20,9 @@ from pathlib import Path
 
 TC = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get("DISCOSTIC_ROOT") or os.environ.get("DISCOSTIC_EXTENSION_ROOT") or str(TC.parent.parent))  # DisCostiC-Sim/
+if str(TC.parent) not in sys.path:
+    sys.path.insert(0, str(TC.parent))
+import job_chain_slurm  # noqa: E402
 
 ACTIVE_STATES = frozenset(
     {
@@ -260,6 +264,15 @@ def parse_args() -> argparse.Namespace:
         metavar="N[,N...]",
         help="Comma-separated stage numbers (e.g. '1,2').",
     )
+    parser.add_argument(
+        "--slurm-deps",
+        action="store_true",
+        help=(
+            "Submit every selected step immediately, each with "
+            "--dependency=afterok on the previous job, then exit. "
+            "Slurm keeps the order. The default still waits for each job in this terminal."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -278,6 +291,23 @@ def main() -> int:
         return 2
 
     log(f"Job chain: {len(active_steps)} steps, starting at index {args.start}")
+
+    if args.slurm_deps:
+        pending = []
+        for idx, step in enumerate(active_steps[args.start :], start=args.start):
+            log(f"Step {idx + 1}/{len(active_steps)}: {step.label}")
+            if not args.force and step_verified(step):
+                log("  already verified — skipping")
+                continue
+            pending.append(step)
+        job_chain_slurm.run_dependency_chain(
+            pending,
+            demo_dir=TC,
+            dry_run=args.dry_run,
+            log=log,
+        )
+        return 0
+
     for idx, step in enumerate(active_steps[args.start :], start=args.start):
         log(f"Step {idx + 1}/{len(active_steps)}: {step.label}")
         if not args.force and step_verified(step):
