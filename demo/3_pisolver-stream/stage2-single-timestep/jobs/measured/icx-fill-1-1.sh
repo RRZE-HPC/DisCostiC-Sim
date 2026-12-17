@@ -1,0 +1,39 @@
+#!/bin/bash -l
+#    \Copyright © 2026 HPC, FAU Erlangen-Nuremberg. All rights reserved.
+#
+# Purpose: Stage 2 ICX node fill, 1 cores, one timestep.
+
+#SBATCH --job-name=PS_fill_m_1
+#SBATCH --output=stage2-single-timestep/results/measured/icx-fill-1-1-slurm.out
+#SBATCH --error=stage2-single-timestep/results/measured/icx-fill-1-1-slurm.err
+#SBATCH --partition=singlenode
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --exclusive
+#SBATCH --mem=80G
+#SBATCH --time=01:00:00
+#SBATCH --export=NONE
+#SBATCH --cpu-freq=2400000-2400000:performance
+set -euo pipefail
+unset SLURM_EXPORT_ENV
+REPO_ROOT="${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
+OUT="${REPO_ROOT}/stage2-single-timestep/results/measured"
+CFG="${REPO_ROOT}/shared/pisolver-triad-bench/configs/icx-socket-100.cfg"
+module load intel/2023.2.1 intelmpi/2021.16.0 2>/dev/null || module load intel/2025.2.0 intelmpi/2021.16.0
+source "${REPO_ROOT}/shared/scripts/measured_common.sh"
+export MEASURED_CPU_FREQ=2400000-2400000:performance
+export MEASURED_CPU_BIND="map_cpu:$(seq -s, 0 0)"
+measured_benchmark_prepare
+TSV="${OUT}/stage2-measured-1.tsv"
+FRAG="${OUT}/tsv_fragments/job_${SLURM_JOB_ID}.tsv"
+tmp="${OUT}/icx-fill-1-1.out"
+work_cfg="$(mktemp)"
+awk -v n=1 '/^numTimeStep/ { print "numTimeStep = 20"; next } /^ppn/ { print "ppn = " n; next } { print }' "${CFG}" > "${work_cfg}"
+measured_srun_to_file 1 "${work_cfg}" "${tmp}"
+read -r med mn mx nrep < <(measured_parse_steady_steps "${tmp}")
+pi=$(awk '/^piSize/{print $3}' "${CFG}")
+arr=$(awk '/^arraySize/{print $3}' "${CFG}")
+rm -f "${work_cfg}"
+TSV_HEADER=$'config\tpiSize\tarraySize\tntimes\tnprocs\twall_seconds\tmedian_step_s\tcheck\twall_min\twall_max\tn_repeats'
+echo -e "icx-fill-1-1\t${pi}\t${arr}\t1\t1\t${med}\t${med}\tok\t${mn}\t${mx}\t${nrep}" > "${FRAG}"
+measured_tsv_append "${TSV}" "${FRAG}"

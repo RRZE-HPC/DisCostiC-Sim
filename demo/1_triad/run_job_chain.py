@@ -59,6 +59,33 @@ STEPS: list[Step] = [
     Step("S1 measured ICX socket", TC / "stage1-ecm-modeling/jobs/measured/icx.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
     Step("S2 measured ICX socket", TC / "stage2-single-timestep/jobs/measured/icx-socket.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
     Step("S2 sim ICX socket", TC / "stage2-single-timestep/jobs/simulated/icx-socket-1.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
+    # ICX node fill: one domain at a time, plus points inside the first domain.
+    Step("S2 fill icx-fill-1-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-1-1.sh", nodes=1, ntasks=1, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-1-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-1-1.sh", nodes=1, ntasks=1, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-2-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-2-1.sh", nodes=1, ntasks=2, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-2-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-2-1.sh", nodes=1, ntasks=2, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-4-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-4-1.sh", nodes=1, ntasks=4, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-4-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-4-1.sh", nodes=1, ntasks=4, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-6-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-6-1.sh", nodes=1, ntasks=6, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-6-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-6-1.sh", nodes=1, ntasks=6, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-8-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-8-1.sh", nodes=1, ntasks=8, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-8-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-8-1.sh", nodes=1, ntasks=8, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-10-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-10-1.sh", nodes=1, ntasks=10, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-10-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-10-1.sh", nodes=1, ntasks=10, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-12-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-12-1.sh", nodes=1, ntasks=12, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-12-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-12-1.sh", nodes=1, ntasks=12, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-14-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-14-1.sh", nodes=1, ntasks=14, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-14-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-14-1.sh", nodes=1, ntasks=14, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-16-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-16-1.sh", nodes=1, ntasks=16, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-16-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-16-1.sh", nodes=1, ntasks=16, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-18-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-18-1.sh", nodes=1, ntasks=18, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-18-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-18-1.sh", nodes=1, ntasks=18, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-36-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-36-1.sh", nodes=1, ntasks=36, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-36-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-36-1.sh", nodes=1, ntasks=36, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-54-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-54-1.sh", nodes=1, ntasks=54, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-54-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-54-1.sh", nodes=1, ntasks=54, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-72-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-72-1.sh", nodes=1, ntasks=72, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-72-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-72-1.sh", nodes=1, ntasks=72, mem_gb=80, time_h=0.4),
     Step("S3 sim ICX socket 100", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-100.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
     Step("S3 sim ICX socket 1000", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-1000.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
     Step("S3 sim ICX socket 10000", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-10000.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
@@ -483,7 +510,25 @@ VERIFY: dict[str, Callable[[], bool]] = {
 }
 
 
+def _verify_fill(label: str) -> bool:
+    """S2 fill icx-fill-<n>-1 measured|sim."""
+    parts = label.split()
+    if len(parts) != 4 or parts[0] != "S2" or parts[1] != "fill":
+        return False
+    name, kind = parts[2], parts[3]
+    stage = TC / "stage2-single-timestep"
+    if kind == "measured":
+        tsv = stage / "results/measured/stage2-measured-1.tsv"
+        out = stage / "results/measured" / f"{name}.out"
+        return _tsv_has_config(tsv, name) and out.is_file() and out.stat().st_size > 20
+    if kind == "sim":
+        return _sim_ok(stage / "results/simulated" / name, name)
+    return False
+
+
 def step_verified(step: Step) -> bool:
+    if step.label.startswith("S2 fill "):
+        return _verify_fill(step.label)
     check = VERIFY.get(step.label)
     return check() if check else False
 
