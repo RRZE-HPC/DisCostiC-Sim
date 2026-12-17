@@ -11,7 +11,7 @@
 #SBATCH --ntasks=1
 #SBATCH --exclusive
 #SBATCH --mem=80G
-#SBATCH --time=01:00:00
+#SBATCH --time=00:10:00
 #SBATCH --export=NONE
 #SBATCH --cpu-freq=2400000-2400000:performance
 set -euo pipefail

@@ -194,13 +194,15 @@ int main(int argc, char *argv[]) {
             updateSpherePositions(t);
 
             // measurement
-            if (1 == tIt && !(10 - 1 == rep && numRanks - 1 == mpiRank)) {
+            // One rank has no neighbour. Recv-from-self deadlocks because the
+            // matching send is skipped on the first repetition.
+            if (numRanks > 1 && 1 == tIt && !(10 - 1 == rep && numRanks - 1 == mpiRank)) {
                 MPI_Recv(imgRT, nxRT * nyRT * sizeof(Color) / sizeof(double), MPI_DOUBLE, (mpiRank + numRanks + 1) % numRanks, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
             } else {
                 createImage(nxRT, nyRT, t, imgRT);
             }
 
-            if (0 == tIt && !(0 == mpiRank && 0 == rep)) {
+            if (numRanks > 1 && 0 == tIt && !(0 == mpiRank && 0 == rep)) {
                 memcpy(mpiBuffer, imgRT, nxRT * nyRT * sizeof(Color));
                 MPI_Isend(mpiBuffer, nxRT * nyRT * sizeof(Color) / sizeof(double), MPI_DOUBLE, (mpiRank + numRanks - 1) % numRanks, 0, MPI_COMM_WORLD, &mpiReq);
             }
@@ -234,7 +236,7 @@ int main(int argc, char *argv[]) {
             updateSpherePositions(t);
 
            // measurement
-            if (numTimeSteps == tIt && !(numReps - 1 == rep && numRanks - 1 == mpiRank)) {
+            if (numRanks > 1 && numTimeSteps == tIt && !(numReps - 1 == rep && numRanks - 1 == mpiRank)) {
                 timerMPIRecv.start();
                 logEvent("Recv", 1, mpiRank, rep, "terrible");
                 {
@@ -252,7 +254,7 @@ int main(int argc, char *argv[]) {
                 timerRT.stop();
             }
 
-            if (0 == tIt && !(0 == mpiRank && 0 == rep)) {
+            if (numRanks > 1 && 0 == tIt && !(0 == mpiRank && 0 == rep)) {
                 timerMPISend.start();
                 logEvent("Send", 1, mpiRank, rep, "terrible");
                 {
@@ -314,7 +316,7 @@ int main(int argc, char *argv[]) {
             }
         }
 
-        if (mpiRank > 0 || rep > 0) {
+        if (numRanks > 1 && (mpiRank > 0 || rep > 0)) {
             logEvent("Wait", 1, mpiRank, rep, "terrible");
             MPI_Wait(&mpiReq, MPI_STATUS_IGNORE);
             logEvent("Wait", 0, mpiRank, rep, "terrible");

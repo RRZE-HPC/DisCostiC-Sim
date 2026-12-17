@@ -12,7 +12,9 @@ set -euo pipefail
 _COMMON_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TC_ROOT="$(cd "${_COMMON_SCRIPT_DIR}/../.." && pwd)"
 ROOT="${DISCOSTIC_ROOT:-${DISCOSTIC_EXTENSION_ROOT:-$(cd "${TC_ROOT}/../.." && pwd)}}"
-LOCKFILE="${TC_ROOT}/.discostic_workspace.lock"
+# One lock for the shared DisCostiC tree. A per-demo lock lets two demos
+# rewrite config.cfg and the binary at the same time.
+LOCKFILE="${ROOT}/.discostic_workspace.lock"
 JOB_ID="${SLURM_JOB_ID:-local}"
 JOB_CFG="${TC_ROOT}/job_configs/job_${JOB_ID}.cfg"
 
