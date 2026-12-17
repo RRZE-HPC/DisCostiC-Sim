@@ -93,25 +93,59 @@ int main(int argc, char **argv)
     int top = (rank == nprocs - 1) ? 0 : rank + 1;
     int bottom = (rank == 0) ? nprocs - 1 : rank - 1;
 
+    /* STREAM_PER_ITER=1 prints one slowest-rank time per iteration.
+       Unset (every existing job) keeps the original timed loop and the
+       single wall_seconds line, byte for byte. */
+    const char *per_iter_env = getenv("STREAM_PER_ITER");
+    int per_iter = per_iter_env && strcmp(per_iter_env, "1") == 0;
+
     MPI_Barrier(MPI_COMM_WORLD);
     double t0 = MPI_Wtime();
 
-    for (int r = 0; r < ntimes; r++) {
-        for (long i = 0; i < n; i++) {
-            a[i] = b[i] + scalar * c[i];
-        }
-        __asm__ volatile("" ::: "memory");
-        double *tmp = a;
-        a = b;
-        b = tmp;
+    if (!per_iter) {
+        for (int r = 0; r < ntimes; r++) {
+            for (long i = 0; i < n; i++) {
+                a[i] = b[i] + scalar * c[i];
+            }
+            __asm__ volatile("" ::: "memory");
+            double *tmp = a;
+            a = b;
+            b = tmp;
 
-        MPI_Request reqs[4] = {MPI_REQUEST_NULL, MPI_REQUEST_NULL,
-                               MPI_REQUEST_NULL, MPI_REQUEST_NULL};
-        MPI_Isend(sbuf_top, comm_bufsize, MPI_DOUBLE, top, 1, MPI_COMM_WORLD, &reqs[0]);
-        MPI_Irecv(rbuf_top, comm_bufsize, MPI_DOUBLE, top, 2, MPI_COMM_WORLD, &reqs[1]);
-        MPI_Isend(sbuf_bottom, comm_bufsize, MPI_DOUBLE, bottom, 2, MPI_COMM_WORLD, &reqs[2]);
-        MPI_Irecv(rbuf_bottom, comm_bufsize, MPI_DOUBLE, bottom, 1, MPI_COMM_WORLD, &reqs[3]);
-        MPI_Waitall(4, reqs, MPI_STATUSES_IGNORE);
+            MPI_Request reqs[4] = {MPI_REQUEST_NULL, MPI_REQUEST_NULL,
+                                   MPI_REQUEST_NULL, MPI_REQUEST_NULL};
+            MPI_Isend(sbuf_top, comm_bufsize, MPI_DOUBLE, top, 1, MPI_COMM_WORLD, &reqs[0]);
+            MPI_Irecv(rbuf_top, comm_bufsize, MPI_DOUBLE, top, 2, MPI_COMM_WORLD, &reqs[1]);
+            MPI_Isend(sbuf_bottom, comm_bufsize, MPI_DOUBLE, bottom, 2, MPI_COMM_WORLD, &reqs[2]);
+            MPI_Irecv(rbuf_bottom, comm_bufsize, MPI_DOUBLE, bottom, 1, MPI_COMM_WORLD, &reqs[3]);
+            MPI_Waitall(4, reqs, MPI_STATUSES_IGNORE);
+        }
+    } else {
+        for (int r = 0; r < ntimes; r++) {
+            MPI_Barrier(MPI_COMM_WORLD);
+            double t_iter = MPI_Wtime();
+            for (long i = 0; i < n; i++) {
+                a[i] = b[i] + scalar * c[i];
+            }
+            __asm__ volatile("" ::: "memory");
+            double *tmp = a;
+            a = b;
+            b = tmp;
+
+            MPI_Request reqs[4] = {MPI_REQUEST_NULL, MPI_REQUEST_NULL,
+                                   MPI_REQUEST_NULL, MPI_REQUEST_NULL};
+            MPI_Isend(sbuf_top, comm_bufsize, MPI_DOUBLE, top, 1, MPI_COMM_WORLD, &reqs[0]);
+            MPI_Irecv(rbuf_top, comm_bufsize, MPI_DOUBLE, top, 2, MPI_COMM_WORLD, &reqs[1]);
+            MPI_Isend(sbuf_bottom, comm_bufsize, MPI_DOUBLE, bottom, 2, MPI_COMM_WORLD, &reqs[2]);
+            MPI_Irecv(rbuf_bottom, comm_bufsize, MPI_DOUBLE, bottom, 1, MPI_COMM_WORLD, &reqs[3]);
+            MPI_Waitall(4, reqs, MPI_STATUSES_IGNORE);
+            t_iter = MPI_Wtime() - t_iter;
+            double tmax = 0.0;
+            MPI_Reduce(&t_iter, &tmax, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+            if (rank == 0) {
+                printf("iter_max_seconds=%d %.6f\n", r, tmax);
+            }
+        }
     }
 
     MPI_Barrier(MPI_COMM_WORLD);

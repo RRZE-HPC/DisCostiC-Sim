@@ -91,6 +91,33 @@ measured_srun_to_file() {
     fi
 }
 
+# Per-timestep CSV. For each NITER after the first, take the slowest rank.
+# Prints: median min max n_repeats
+measured_parse_steady_steps() {
+    local logfile=$1
+    python3 - "$logfile" <<'PY'
+import re, sys, statistics
+from collections import defaultdict
+path = sys.argv[1]
+by_step = defaultdict(list)
+with open(path, errors="replace") as f:
+    for line in f:
+        s = line.strip()
+        m6 = re.match(r"^(\d+),(\d+),([0-9.eE+-]+),([0-9.eE+-]+),([0-9.eE+-]+),", s)
+        m4 = re.match(r"^(\d+),(\d+),([0-9.eE+-]+),", s)
+        if m6:
+            by_step[int(m6.group(2))].append(float(m6.group(5)))
+        elif m4:
+            by_step[int(m4.group(2))].append(float(m4.group(3)))
+if len(by_step) < 2:
+    sys.stderr.write("ERROR: need at least 2 timesteps in %s\n" % path)
+    sys.exit(1)
+steps = sorted(by_step)
+scored = [max(by_step[i]) for i in steps[1:]]
+print("%.6f %.6f %.6f %d" % (statistics.median(scored), min(scored), max(scored), len(scored)))
+PY
+}
+
 measured_tsv_append() {
     local tsv=$1 frag=$2
     exec 9>"${TSV_LOCK}"

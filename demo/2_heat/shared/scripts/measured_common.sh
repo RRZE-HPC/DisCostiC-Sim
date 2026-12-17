@@ -181,6 +181,31 @@ measured_srun_traced() {
     return 1
 }
 
+# iter_max_seconds=<i> <sec> lines (HEAT_PER_ITER=1). Drop iteration 0.
+# Prints: median min max n_repeats
+measured_parse_iter_max() {
+    local logfile=$1
+    python3 - "$logfile" <<'PY'
+import re, sys, statistics
+path = sys.argv[1]
+rows = []
+with open(path, errors="replace") as f:
+    for line in f:
+        m = re.match(r"iter_max_seconds=(\d+)\s+([0-9.eE+-]+)", line.strip())
+        if m:
+            rows.append((int(m.group(1)), float(m.group(2))))
+if len(rows) < 2:
+    sys.stderr.write("ERROR: need at least 2 iter_max_seconds lines in %s\n" % path)
+    sys.exit(1)
+rows.sort()
+scored = [t for i, t in rows if i != rows[0][0]]
+if not scored:
+    sys.stderr.write("ERROR: no scored iterations in %s\n" % path)
+    sys.exit(1)
+print("%.6f %.6f %.6f %d" % (statistics.median(scored), min(scored), max(scored), len(scored)))
+PY
+}
+
 measured_tsv_append() {
     local tsv=$1 frag=$2
     exec 9>"${TSV_LOCK}"
