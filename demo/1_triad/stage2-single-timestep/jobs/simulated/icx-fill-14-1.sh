@@ -15,6 +15,8 @@
 #SBATCH --export=NONE
 #SBATCH --cpu-freq=2400000-2400000:performance
 set -euo pipefail
+# Stop a runaway simulator log from filling the quota (2 GiB, KiB blocks).
+ulimit -f 2097152
 # Workers = 14 measured ranks. World size is 15; the coordinator is overcommitted.
 unset SLURM_EXPORT_ENV
 REPO_ROOT="${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"

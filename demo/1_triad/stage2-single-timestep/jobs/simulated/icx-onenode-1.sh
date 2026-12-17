@@ -17,6 +17,8 @@
 #SBATCH --export=NONE
 #SBATCH --cpu-freq=2400000-2400000:performance
 set -euo pipefail
+# Stop a runaway simulator log from filling the quota (2 GiB, KiB blocks).
+ulimit -f 2097152
 # Workers = measured ranks. World size is workers+1; the coordinator
 # is an extra rank (--overcommit) on this allocation.
 unset SLURM_EXPORT_ENV

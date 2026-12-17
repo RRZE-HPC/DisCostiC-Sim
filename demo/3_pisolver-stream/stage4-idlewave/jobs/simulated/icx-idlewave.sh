@@ -15,6 +15,8 @@
 #SBATCH --time=00:14:00
 #SBATCH --export=NONE
 set -euo pipefail
+# Stop a runaway simulator log from filling the quota (2 GiB, KiB blocks).
+ulimit -f 2097152
 unset SLURM_EXPORT_ENV
 REPO_ROOT="${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 ROOT="${DISCOSTIC_ROOT:-${DISCOSTIC_EXTENSION_ROOT:-$(cd "${REPO_ROOT}/../.." && pwd)}}"
