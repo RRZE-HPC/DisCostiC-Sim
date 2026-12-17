@@ -22,7 +22,8 @@ OUT="${REPO_ROOT}/stage2-single-timestep/results/measured"
 module load intel/2023.2.1 intelmpi/2021.16.0 2>/dev/null || module load intel/2025.2.0 intelmpi/2021.16.0
 source "${REPO_ROOT}/shared/scripts/measured_common.sh"
 measured_benchmark_prepare
-TSV="${OUT}/stage2-measured-100.tsv"
+export STREAM_PER_ITER=1
+TSV="${OUT}/stage2-measured-1.tsv"
 FRAG="${OUT}/tsv_fragments/job_${SLURM_JOB_ID}.tsv"
 # Pin to socket 0 = CPUs 0-51 (Fritz SPR: 2 sockets × 52, 8 NUMA / SNC-4).
 # Do not use numactl --cpunodebind=0 alone — that is only 1/4 of a socket (13 cores).
@@ -30,11 +31,10 @@ FRAG="${OUT}/tsv_fragments/job_${SLURM_JOB_ID}.tsv"
 # Slurm map_cpu requires a comma list (ranges like 0-51 are rejected).
 srun --cpu-freq=2000000-2000000:performance \
     --cpu-bind=map_cpu:$(seq -s, 0 51) -n 52 \
-    ./mpi_stream_bench_comm 1073741824 100 | tee "${OUT}/spr-socket-100.out"
-line=$(grep '^wall_seconds=' "${OUT}/spr-socket-100.out" | tail -1)
-wall=$(echo "${line}" | sed -n 's/.*wall_seconds=\([^ ]*\).*/\1/p')
-bw=$(echo "${line}" | sed -n 's/.*bw_gb_s=\([^ ]*\).*/\1/p')
-gflops=$(echo "${line}" | sed -n 's/.*gflops=\([^ ]*\).*/\1/p')
-chk=$(echo "${line}" | sed -n 's/.*check=\([^ ]*\).*/\1/p')
-echo -e "spr-socket-100\t1073741824\t100\t52\t${wall}\t${bw}\t${gflops}\t${chk}" > "${FRAG}"
+    ./mpi_stream_bench_comm 1073741824 21 | tee "${OUT}/spr-socket-1.out"
+read -r med mn mx nrep < <(measured_parse_iter_max "${OUT}/spr-socket-1.out")
+chk=$(grep '^wall_seconds=' "${OUT}/spr-socket-1.out" | tail -1 | sed -n 's/.*check=\([^ ]*\).*/\1/p')
+read -r bw gflops < <(python3 -c "n=1073741824; w=float('${med}'); print(f'{4*8*n/w/1e9:.3f} {2*n/w/1e9:.6f}')")
+TSV_HEADER=$'config\tN_total\tntimes\tnprocs\twall_seconds\tbw_gb_s\tgflops\tcheck\twall_min\twall_max\tn_repeats'
+echo -e "spr-socket-1\t1073741824\t1\t52\t${med}\t${bw}\t${gflops}\t${chk}\t${mn}\t${mx}\t${nrep}" > "${FRAG}"
 measured_tsv_append "${TSV}" "${FRAG}"

@@ -201,10 +201,10 @@ def make_stage1() -> list[Path]:
     fig_dir = TC_ROOT / "stage1-ecm-modeling/figures"
     paths: list[Path] = []
 
-    icx_o3_cfg = TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-100/STREAM_FILE_ecm.cfg"
-    spr_o3_cfg = TC_ROOT / "stage2-single-timestep/results/simulated/spr-socket-100/STREAM_FILE_ecm.cfg"
-    icx_o1_cfg = TC_ROOT / "stage2-single-timestep/results/simulated-o1/icx-socket-100/STREAM_FILE_ecm.cfg"
-    spr_o1_cfg = TC_ROOT / "stage2-single-timestep/results/simulated-o1/spr-socket-100/STREAM_FILE_ecm.cfg"
+    icx_o3_cfg = TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-1/STREAM_FILE_ecm.cfg"
+    spr_o3_cfg = TC_ROOT / "stage2-single-timestep/results/simulated/spr-socket-1/STREAM_FILE_ecm.cfg"
+    icx_o1_cfg = TC_ROOT / "stage2-single-timestep/results/simulated-o1/icx-socket-1/STREAM_FILE_ecm.cfg"
+    spr_o1_cfg = TC_ROOT / "stage2-single-timestep/results/simulated-o1/spr-socket-1/STREAM_FILE_ecm.cfg"
     log_source("ECM ICX -O3", icx_o3_cfg)
     log_source("ECM SPR -O3", spr_o3_cfg)
     log_source("ECM ICX -O1", icx_o1_cfg)
@@ -592,16 +592,16 @@ def make_stage2() -> list[Path]:
     apply_thesis_style()
     fig_dir = TC_ROOT / "stage2-single-timestep/figures"
     fig_o1 = TC_ROOT / "stage2-single-timestep/figures-o1"
-    meas_tsv = TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-100.tsv"
-    meas_o1_tsv = TC_ROOT / "stage2-single-timestep/results/measured-o1/stage2-measured-100.tsv"
+    meas_tsv = TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv"
+    meas_o1_tsv = TC_ROOT / "stage2-single-timestep/results/measured-o1/stage2-measured-1.tsv"
     log_source("measured TSV (O3)", meas_tsv)
     log_source("measured TSV (O1)", meas_o1_tsv)
     meas = parse_measured_tsv(meas_tsv)
     meas_o1 = parse_measured_tsv(meas_o1_tsv)
     configs = [
-        ("icx-tpn1-100", "ICX tpn=1\n(36 nodes)"),
-        ("icx-socket-100", "ICX socket\n(1 node)"),
-        ("spr-socket-100", "SPR socket\n(1 node)"),
+        ("icx-tpn1-1", "ICX tpn=1\n(36 nodes)"),
+        ("icx-socket-1", "ICX socket\n(1 node)"),
+        ("spr-socket-1", "SPR socket\n(1 node)"),
     ]
     labels, cfgs, meas_rows, meas_o1_rows, sim_w, o1_w = [], [], [], [], [], []
     base_csv, o1_csv = [], []
@@ -677,7 +677,7 @@ def make_stage2() -> list[Path]:
                     sim_v = _stream_rates(m_err, s_err)[rk]
                     err = dmetrics.signed_error_pct(sim_v, meas_v)
                 extra = f"wall  sim {s_err:.2f}s / meas {m_err['wall_s']:.2f}s"
-                stem = cfg.replace("-100", "")
+                stem = cfg.removesuffix("-1")
                 draw_s2_panel(
                     ax_s, sim_v, meas_v, ylabel,
                     S2_PANEL_TITLE.get(cfg, cfg) + _s2_opt_tag(opt), err, extra_box=extra,
@@ -707,9 +707,9 @@ CLASSIC_SIM = "DisCostiC simulation"
 CLASSIC_MEAS = "MPI benchmark"
 
 S2_PANEL_TITLE = {
-    "icx-tpn1-100": "(a) ICX, task_per_node=1\n(36 ranks × 36 nodes)",
-    "icx-socket-100": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
-    "spr-socket-100": "(c) SPR, task_per_node=52\n(full socket, 52 ranks)",
+    "icx-tpn1-1": "(a) ICX, task_per_node=1\n(36 ranks × 36 nodes)",
+    "icx-socket-1": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
+    "spr-socket-1": "(c) SPR, task_per_node=52\n(full socket, 52 ranks)",
 }
 S3_PANEL_TITLE = {
     "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks)",

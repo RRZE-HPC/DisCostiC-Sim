@@ -24,12 +24,14 @@ source "${REPO_ROOT}/shared/scripts/measured_common.sh"
 export MEASURED_CPU_FREQ=2400000-2400000:performance
 export MEASURED_CPU_BIND="map_cpu:$(seq -s, 0 35)"
 measured_benchmark_prepare
-TSV="${OUT}/stage2-measured-100.tsv"
+export HEAT_PER_ITER=1
+TSV="${OUT}/stage2-measured-1.tsv"
 FRAG="${OUT}/tsv_fragments/job_${SLURM_JOB_ID}.tsv"
 : > "${FRAG}"
-  out="${OUT}/icx-socket-100.out"
-  measured_srun_to_file 36 92160 16384 100 "${out}"
-  wall=$(grep '^wall_seconds=' "${out}" | tail -1 | sed -n 's/.*wall_seconds=\([^ ]*\).*/\1/p')
-  echo -e "icx-socket-100\t92160\t16384\t100\t36\t${wall}" >> "${FRAG}"
+out="${OUT}/icx-socket-1.out"
+measured_srun_to_file 36 92160 16384 21 "${out}"
+read -r med mn mx nrep < <(measured_parse_iter_max "${out}")
+TSV_HEADER=$'config\tdim_y\tdim_x\tntimes\tnprocs\twall_seconds\twall_min\twall_max\tn_repeats'
+echo -e "icx-socket-1\t92160\t16384\t1\t36\t${med}\t${mn}\t${mx}\t${nrep}" >> "${FRAG}"
 measured_tsv_append "${TSV}" "${FRAG}"
 echo "Stage 2 ICX socket measured done"

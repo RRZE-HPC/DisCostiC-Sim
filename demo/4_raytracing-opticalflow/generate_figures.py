@@ -250,8 +250,8 @@ def write_metric_csv(path: Path, rows: list[list], header: list[str]) -> None:
 
 
 S2_PANEL_TITLE = {
-    "icx-tpn1-100": "(a) ICX, task_per_node=1\n(36 ranks × 36 nodes)",
-    "icx-socket-100": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
+    "icx-tpn1-1": "(a) ICX, task_per_node=1\n(36 ranks × 36 nodes)",
+    "icx-socket-1": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
     "icx": "(a) ICX idlewave\n(full node, 72 ranks)",
 }
 S3_PANEL_TITLE = {
@@ -428,11 +428,11 @@ def make_stage1() -> list[Path]:
 
     rt_cfg = resolve_ecm_cfg(
         REPO_ROOT / "nodelevel/configs/RT.cfg",
-        TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-100/RT_ecm.cfg",
+        TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-1/RT_ecm.cfg",
     )
     of_cfg = resolve_ecm_cfg(
         REPO_ROOT / "nodelevel/configs/OF.cfg",
-        TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-100/OF_ecm.cfg",
+        TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-1/OF_ecm.cfg",
     )
     rt_vals = maybe_load_ecm_from_cfg(rt_cfg or Path(), ECM_RT_ICX)
     of_vals = maybe_load_ecm_from_cfg(of_cfg or Path(), ECM_OF_ICX)
@@ -516,8 +516,8 @@ def make_stage2() -> list[Path]:
     fig_dir = TC_ROOT / "stage2-single-timestep/figures"
     unlink_stale(fig_dir, ["stage2-sim-vs-measured*.png", "stage2-wall-error.png", "*of_mpix*", "*rt_mpix*"])
     meas_dir = TC_ROOT / "stage2-single-timestep/results/measured"
-    meas = parse_measured_tsv(meas_dir / "stage2-measured-100.tsv")
-    configs = ["icx-tpn1-100", "icx-socket-100"]
+    meas = parse_measured_tsv(meas_dir / "stage2-measured-1.tsv")
+    configs = ["icx-tpn1-1", "icx-socket-1"]
     rows_data: list[tuple[str, dict, float, dict]] = []
     csv_rows: list[list] = []
     for cfg in configs:
@@ -553,7 +553,7 @@ def make_stage2() -> list[Path]:
             draw_s2_panel(
                 ax_s, sim_v, meas_v, ylabel, S2_PANEL_TITLE.get(cfg, cfg), err, extra_box=extra,
             )
-            stem = cfg.replace("-100", "")
+            stem = cfg.removesuffix("-1")
             solo = fig_dir / f"stage2-{stem}-{key}.png"
             save_figure(fig_s, solo)
             paths.append(solo)

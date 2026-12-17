@@ -201,7 +201,7 @@ def make_stage1() -> list[Path]:
     paths: list[Path] = []
 
     heat_cfg = resolve_ecm_cfg(
-        TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-100/HEAT_FILE_ecm.cfg",
+        TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-1/HEAT_FILE_ecm.cfg",
         TC_ROOT / "stage3-multi-timestep/results/simulated/icx-socket-100/HEAT_FILE_ecm.cfg",
         REPO_ROOT / "nodelevel/configs/HEAT_FILE.cfg",
     )
@@ -398,8 +398,8 @@ def annotate_line_errors(ax, xs, meas_y, sim_y, pen_y=None):
 
 
 S2_PANEL_TITLE = {
-    "icx-tpn1-100": "(a) ICX, task_per_node=1\n(36 ranks × 36 nodes)",
-    "icx-socket-100": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
+    "icx-tpn1-1": "(a) ICX, task_per_node=1\n(36 ranks × 36 nodes)",
+    "icx-socket-1": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
 }
 S3_PANEL_TITLE = {
     "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks)",
@@ -632,8 +632,8 @@ def make_stage2() -> list[Path]:
     apply_thesis_style()
     fig_dir = TC_ROOT / "stage2-single-timestep/figures"
     fig_pen = TC_ROOT / "stage2-single-timestep/figures-penalty"
-    meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-100.tsv")
-    configs = ["icx-tpn1-100", "icx-socket-100"]
+    meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv")
+    configs = ["icx-tpn1-1", "icx-socket-1"]
     specs = [
         ("wall", "Wall time [s]", True),
         ("mlup", "Performance [MLUP/s]", False),
@@ -708,7 +708,7 @@ def make_stage2() -> list[Path]:
                 sim_v, meas_v = values(m, s, is_wall=is_wall, key=key)
                 err = dmetrics.signed_error_pct(sim_v, meas_v)
                 extra = f"wall  sim {s:.2f}s / meas {m['wall_s']:.2f}s"
-                stem = cfg.replace("-100", "")
+                stem = cfg.removesuffix("-1")
                 if include_penalty:
                     pen_v = None if p is None else (p if is_wall else values(m, p, is_wall=is_wall, key=key)[0])
                     err_p = None if pen_v is None else dmetrics.signed_error_pct(pen_v, meas_v)

@@ -18,7 +18,7 @@ Suite overview: [`../README.md`](../README.md).
 | Stage | What it checks | Platforms |
 |------:|----------------|-----------|
 | 1 | ECM model and measured wall | ICX socket · ICX tpn=1 |
-| 2 | One outer timestep (100 repetitions) | ICX socket · ICX tpn=1 |
+| 2 | One timestep, warm-up plus 20 repeats, median scored | ICX socket · ICX tpn=1 |
 | 3 | Cost versus repetition count | 100 / 1 000 / 10 000, socket and tpn=1 |
 | 4 | Idle-wave delay | ICX, 1 node × 72 ranks (trace in Intel Trace Analyzer) |
 | 5 | Strong and weak scaling | 1 / 2 / 4 / 8 nodes |
@@ -113,12 +113,12 @@ Recorded wall error on ICX, `-O3`:
 
 `generate_figures.py` reads the files below. Each metric is its own PNG. Stage 2 draws one panel per platform. Stage 3 draws wall or rate lines with `|% error|` on a second axis. Stage 5 annotates that error on the lines; the y-axis starts at 0 except for efficiency, and node ticks are powers of two. Stage 4 has no Gantt chart.
 
-Stage 1 ECM terms are read from `nodelevel/configs/RT.cfg` and `nodelevel/configs/OF.cfg`. If either file is missing, the script uses `stage2-single-timestep/results/simulated/icx-socket-100/RT_ecm.cfg` or `OF_ecm.cfg`. With the current tree those copies match the `nodelevel` files. `T_ECM = max(T_comp, data path)`.
+Stage 1 ECM terms are read from `nodelevel/configs/RT.cfg` and `nodelevel/configs/OF.cfg`. If either file is missing, the script uses `stage2-single-timestep/results/simulated/icx-socket-1/RT_ecm.cfg` or `OF_ecm.cfg`. With the current tree those copies match the `nodelevel` files. `T_ECM = max(T_comp, data path)`.
 
 | Output | Measured | Simulated |
 |--------|----------|-----------|
 | `stage1-ecm-modeling/figures/stage1-ecm-breakdown.png`, `stage1-measured-*.png`, `stage1_ecm_data.csv` | `results/measured/stage1-measured.tsv` | `nodelevel/configs/RT.cfg` and `OF.cfg` |
-| `stage2-single-timestep/figures/stage2-{wall,mpix}.png`, `stage2_data.csv` | `results/measured/stage2-measured-100.tsv` | pass-2 `runtime [s]` |
+| `stage2-single-timestep/figures/stage2-{wall,mpix}.png`, `stage2_data.csv` | `results/measured/stage2-measured-1.tsv` | pass-2 `runtime [s]` |
 | `stage3-multi-timestep/figures/stage3-{wall,mpix}.png`, `stage3_data.csv` | `results/measured/stage3-measured.tsv` | pass-2 `runtime [s]` |
 | `stage4-idlewave/figures/stage4-{wall,mpix}.png`, `stage4_metrics.csv` | last `icx` row of `results/measured/stage4-measured.tsv` | pass-2 `runtime [s]` |
 | Stage 4 traces | `results/measured-trace/icx/rtof-idlewave-measured.single.stf` | `results/simulated/icx/rtof-idlewave.single.stf` |

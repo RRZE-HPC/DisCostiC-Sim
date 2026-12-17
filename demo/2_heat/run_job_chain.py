@@ -59,14 +59,14 @@ STEPS: list[Step] = [
     Step("Pre-build benchmark", command=str(TC / "shared/scripts/build_benchmark_all.sh")),
     Step("S1 measured ICX socket", TC / "stage1-ecm-modeling/jobs/measured/icx.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
     Step("S2 measured ICX socket", TC / "stage2-single-timestep/jobs/measured/icx-socket.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
-    Step("S2 sim ICX socket", TC / "stage2-single-timestep/jobs/simulated/icx-socket-100.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
+    Step("S2 sim ICX socket", TC / "stage2-single-timestep/jobs/simulated/icx-socket-1.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
     Step("S3 sim ICX socket 100", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-100.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
     Step("S3 sim ICX socket 1000", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-1000.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
     Step("S3 sim ICX socket 10000", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-10000.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
     Step("S3 measured ICX socket", TC / "stage3-multi-timestep/jobs/measured/icx-socket.sh", nodes=1, ntasks=36, mem_gb=60, time_h=1.10),
     Step("S1 measured ICX tpn1", TC / "stage1-ecm-modeling/jobs/measured/icx-tpn1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
     Step("S2 measured ICX tpn1", TC / "stage2-single-timestep/jobs/measured/icx-tpn1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
-    Step("S2 sim ICX tpn1", TC / "stage2-single-timestep/jobs/simulated/icx-tpn1-100.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
+    Step("S2 sim ICX tpn1", TC / "stage2-single-timestep/jobs/simulated/icx-tpn1-1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
     Step("S3 sim ICX tpn1 100", TC / "stage3-multi-timestep/jobs/simulated/icx-tpn1-100.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
     Step("S3 sim ICX tpn1 1000", TC / "stage3-multi-timestep/jobs/simulated/icx-tpn1-1000.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
     Step("S3 sim ICX tpn1 10000", TC / "stage3-multi-timestep/jobs/simulated/icx-tpn1-10000.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
@@ -99,7 +99,8 @@ STEPS: list[Step] = [
     Step("S5 measured weak-icx-32node", TC / "stage5-scaling/jobs/measured/weak-icx-32node.sh", nodes=32, ntasks=2304, mem_gb=200, time_h=0.27),
     Step("S5 sim weak-icx-32node", TC / "stage5-scaling/jobs/simulated/weak-icx-32node.sh", nodes=32, ntasks=2304, mem_gb=200, time_h=1.54),
     Step("Calibrate penalties", command=str(TC / "calibrate_penalties.py")),
-    Step("S2-penalty sim ICX tpn1", TC / "stage2-single-timestep/jobs/simulated-penalty/icx-tpn1-100.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
+    Step("Calibrate stage2 1step", command=str(TC / "calibrate_stage2_1step.py")),
+    Step("S2-penalty sim ICX tpn1", TC / "stage2-single-timestep/jobs/simulated-penalty/icx-tpn1-1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
     Step("S3-penalty sim ICX tpn1 100", TC / "stage3-multi-timestep/jobs/simulated-penalty/icx-tpn1-100.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
     Step("S3-penalty sim ICX tpn1 1000", TC / "stage3-multi-timestep/jobs/simulated-penalty/icx-tpn1-1000.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
     Step("S3-penalty sim ICX tpn1 10000", TC / "stage3-multi-timestep/jobs/simulated-penalty/icx-tpn1-10000.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
@@ -198,12 +199,13 @@ def _verify_s5_meas(name: str) -> bool:
 ACTIVE_TSV = TC / "penalty_active.tsv"
 
 
-def _active_penalty_pairs() -> set[tuple[str, str]]:
-    """Pairs of (stage, config) listed in penalty_active.tsv."""
-    if not ACTIVE_TSV.is_file():
+def _active_penalty_pairs(tsv: Path | None = None) -> set[tuple[str, str]]:
+    """Pairs of (stage, config) listed in a penalty TSV."""
+    src = ACTIVE_TSV if tsv is None else tsv
+    if not src.is_file():
         return set()
     pairs: set[tuple[str, str]] = set()
-    for line in ACTIVE_TSV.read_text(errors="replace").splitlines()[1:]:
+    for line in src.read_text(errors="replace").splitlines()[1:]:
         if not line.strip():
             continue
         parts = line.split("\t")
@@ -219,8 +221,10 @@ def _verify_penalty_sim(
     base: str,
     *,
     require_stf: bool = False,
+    tsv: Path | None = None,
 ) -> bool:
-    if (stage, config) not in _active_penalty_pairs():
+    pairs = _active_penalty_pairs(tsv) if tsv is not None else _active_penalty_pairs()
+    if (stage, config) not in pairs:
         return True
     return _sim_ok(sim_dir, base, require_stf=require_stf)
 
@@ -235,10 +239,10 @@ VERIFY: dict[str, Callable[[], bool]] = {
         TC / "stage1-ecm-modeling/results/measured/stage1-measured.tsv", "icx-socket"
     ),
     "S2 measured ICX socket": lambda: _tsv_has_config(
-        TC / "stage2-single-timestep/results/measured/stage2-measured-100.tsv", "icx-socket-100"
+        TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv", "icx-socket-1"
     ),
     "S2 sim ICX socket": lambda: _sim_ok(
-        TC / "stage2-single-timestep/results/simulated/icx-socket-100", "icx-socket-100"
+        TC / "stage2-single-timestep/results/simulated/icx-socket-1", "icx-socket-1"
     ),
     "S3 sim ICX socket 100": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/icx-socket-100", "icx-socket-100"
@@ -254,10 +258,10 @@ VERIFY: dict[str, Callable[[], bool]] = {
         TC / "stage1-ecm-modeling/results/measured/stage1-measured.tsv", "icx-tpn1"
     ),
     "S2 measured ICX tpn1": lambda: _tsv_has_config(
-        TC / "stage2-single-timestep/results/measured/stage2-measured-100.tsv", "icx-tpn1-100"
+        TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv", "icx-tpn1-1"
     ),
     "S2 sim ICX tpn1": lambda: _sim_ok(
-        TC / "stage2-single-timestep/results/simulated/icx-tpn1-100", "icx-tpn1-100"
+        TC / "stage2-single-timestep/results/simulated/icx-tpn1-1", "icx-tpn1-1"
     ),
     "S3 sim ICX tpn1 100": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/icx-tpn1-100", "icx-tpn1-100"
@@ -303,11 +307,13 @@ VERIFY: dict[str, Callable[[], bool]] = {
     "S5 measured weak-icx-32node": lambda: _verify_s5_meas("weak-icx-32node"),
     "S5 sim weak-icx-32node": lambda: _verify_s5_sim("weak-icx-32node"),
     "Calibrate penalties": _verify_calibrate,
+    "Calibrate stage2 1step": lambda: (TC / "penalty_active_1step.tsv").is_file(),
     "S2-penalty sim ICX tpn1": lambda: _verify_penalty_sim(
         "2",
-        "icx-tpn1-100",
-        TC / "stage2-single-timestep/results/simulated-penalty/icx-tpn1-100",
-        "icx-tpn1-100-penalty",
+        "icx-tpn1-1",
+        TC / "stage2-single-timestep/results/simulated-penalty/icx-tpn1-1",
+        "icx-tpn1-1-penalty",
+        tsv=TC / "penalty_active_1step.tsv",
     ),
     "S3-penalty sim ICX tpn1 100": lambda: _verify_penalty_sim(
         "3",

@@ -58,7 +58,7 @@ STEPS: list[Step] = [
     Step("Pre-build benchmark", command=str(TC / "shared/scripts/build_benchmark_all.sh")),
     Step("S1 measured ICX socket", TC / "stage1-ecm-modeling/jobs/measured/icx.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
     Step("S2 measured ICX socket", TC / "stage2-single-timestep/jobs/measured/icx-socket.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
-    Step("S2 sim ICX socket", TC / "stage2-single-timestep/jobs/simulated/icx-socket-100.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
+    Step("S2 sim ICX socket", TC / "stage2-single-timestep/jobs/simulated/icx-socket-1.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
     Step("S3 sim ICX socket 100", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-100.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
     Step("S3 sim ICX socket 1000", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-1000.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
     Step("S3 sim ICX socket 10000", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-10000.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
@@ -84,7 +84,7 @@ STEPS: list[Step] = [
     Step("S5 sim weak-icx-8node", TC / "stage5-scaling/jobs/simulated/weak-icx-8node.sh", nodes=8, ntasks=576, mem_gb=200, time_h=0.1667),
     Step("S1 measured ICX tpn1", TC / "stage1-ecm-modeling/jobs/measured/icx-tpn1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
     Step("S2 measured ICX tpn1", TC / "stage2-single-timestep/jobs/measured/icx-tpn1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
-    Step("S2 sim ICX tpn1", TC / "stage2-single-timestep/jobs/simulated/icx-tpn1-100.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
+    Step("S2 sim ICX tpn1", TC / "stage2-single-timestep/jobs/simulated/icx-tpn1-1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
     Step("S3 sim ICX tpn1 100", TC / "stage3-multi-timestep/jobs/simulated/icx-tpn1-100.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
     Step("S3 sim ICX tpn1 1000", TC / "stage3-multi-timestep/jobs/simulated/icx-tpn1-1000.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
     Step("S3 sim ICX tpn1 10000", TC / "stage3-multi-timestep/jobs/simulated/icx-tpn1-10000.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
@@ -181,10 +181,10 @@ VERIFY: dict[str, Callable[[], bool]] = {
         TC / "stage1-ecm-modeling/results/measured/stage1-measured.tsv", "icx-socket"
     ),
     "S2 measured ICX socket": lambda: _tsv_has_config(
-        TC / "stage2-single-timestep/results/measured/stage2-measured-100.tsv", "icx-socket-100"
+        TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv", "icx-socket-1"
     ),
     "S2 sim ICX socket": lambda: _sim_ok(
-        TC / "stage2-single-timestep/results/simulated/icx-socket-100", "icx-socket-100"
+        TC / "stage2-single-timestep/results/simulated/icx-socket-1", "icx-socket-1"
     ),
     "S3 sim ICX socket 100": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/icx-socket-100", "icx-socket-100"
@@ -200,10 +200,10 @@ VERIFY: dict[str, Callable[[], bool]] = {
         TC / "stage1-ecm-modeling/results/measured/stage1-measured.tsv", "icx-tpn1"
     ),
     "S2 measured ICX tpn1": lambda: _tsv_has_config(
-        TC / "stage2-single-timestep/results/measured/stage2-measured-100.tsv", "icx-tpn1-100"
+        TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv", "icx-tpn1-1"
     ),
     "S2 sim ICX tpn1": lambda: _sim_ok(
-        TC / "stage2-single-timestep/results/simulated/icx-tpn1-100", "icx-tpn1-100"
+        TC / "stage2-single-timestep/results/simulated/icx-tpn1-1", "icx-tpn1-1"
     ),
     "S3 sim ICX tpn1 100": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/icx-tpn1-100", "icx-tpn1-100"

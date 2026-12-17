@@ -12,7 +12,7 @@ Suite overview: [`../README.md`](../README.md).
 | Stage | What it checks | Platforms |
 |------:|----------------|-----------|
 | 1 | ECM model and measured wall | ICX socket · ICX tpn=1 · SPR socket |
-| 2 | One timestep (100 iterations) | ICX socket · ICX tpn=1 · SPR socket |
+| 2 | One timestep, warm-up plus 20 repeats, median scored | ICX socket · ICX tpn=1 · SPR socket |
 | 3 | Cost versus iteration count | 100 / 1 000 / 10 000 iterations, same platforms |
 | 4 | Idle-wave delay | ICX 1 node × 72 ranks · SPR 1 node × 104 ranks |
 | 5 | Strong and weak scaling | ICX 1–32 nodes · SPR 1–8 nodes (`spr1tb` allows at most 8) |
@@ -99,8 +99,8 @@ Stage 5 measured SPR jobs that hold the large triad (1-node strong, and every we
 
 Stage 1 ECM terms come from the live `STREAM_FILE_ecm.cfg` next to the stage-2 simulation:
 
-- `-O3` ICX: `stage2-single-timestep/results/simulated/icx-socket-100/STREAM_FILE_ecm.cfg`
-- `-O3` SPR: `stage2-single-timestep/results/simulated/spr-socket-100/STREAM_FILE_ecm.cfg`
+- `-O3` ICX: `stage2-single-timestep/results/simulated/icx-socket-1/STREAM_FILE_ecm.cfg`
+- `-O3` SPR: `stage2-single-timestep/results/simulated/spr-socket-1/STREAM_FILE_ecm.cfg`
 - `-O1` ICX and SPR: the same names under `results/simulated-o1/`
 
 Built-in ECM tables are used only if those files are missing. `T_ECM = max(T_comp, data path)`.
@@ -108,7 +108,7 @@ Built-in ECM tables are used only if those files are missing. `T_ECM = max(T_com
 | Stage | Layout | Measured TSV | Simulated wall |
 |------:|--------|--------------|----------------|
 | 1 | ICX tpn=1 is 36 nodes; ICX and SPR socket are 1 node | `stage1-ecm-modeling/results/measured/stage1-measured.tsv` | ECM files above |
-| 2 | `icx-tpn1-100`, `icx-socket-100`, `spr-socket-100` | `stage2-single-timestep/results/measured/stage2-measured-100.tsv` and `measured-o1/` | `results/simulated{,-o1}/<cfg>/slurm-discostic-pass2.out` |
+| 2 | `icx-tpn1-1`, `icx-socket-1`, `spr-socket-1` | `stage2-single-timestep/results/measured/stage2-measured-1.tsv` and `measured-o1/` | `results/simulated{,-o1}/<cfg>/slurm-discostic-pass2.out` |
 | 3 | same layouts × 100 / 1 000 / 10 000 iterations | `stage3-multi-timestep/results/measured/stage3-measured.tsv` and `measured-o1/` | `results/simulated{,-o1}/<platform>-<ntimes>/slurm-discostic-pass2.out` |
 | 4 | ICX 1×72 · SPR 1×104 | `stage4-idlewave/results/measured/stage4-measured.tsv` | `results/simulated/{icx,spr}/slurm-discostic-pass2.out` |
 | 5 ICX | 1, 2, 4, 8, 16, 32 nodes | `stage5-scaling/results/measured/stage5-measured.tsv` | `results/simulated/{strong,weak}-icx-<N>node/slurm-discostic-pass2.out` |
@@ -117,8 +117,8 @@ Built-in ECM tables are used only if those files are missing. `T_ECM = max(T_com
 | Output | Measured | Simulated |
 |--------|----------|-----------|
 | `stage1-ecm-modeling/figures/stage1-ecm-*.png`, `stage1-measured-wall.png`, `stage1_ecm_data.csv` | `stage1-measured.tsv` | the four `STREAM_FILE_ecm.cfg` files above |
-| `stage2-single-timestep/figures/stage2-{wall,gflops,gb}.png`, `stage2_data.csv` | `stage2-measured-100.tsv` | `simulated/<cfg>/slurm-discostic-pass2.out` |
-| `stage2-single-timestep/figures-o1/stage2-{wall,gflops,gb}.png`, `stage2_data.csv` | `-O3` TSV and `measured-o1/stage2-measured-100.tsv` | `simulated/` and `simulated-o1/` pass-2 |
+| `stage2-single-timestep/figures/stage2-{wall,gflops,gb}.png`, `stage2_data.csv` | `stage2-measured-1.tsv` | `simulated/<cfg>/slurm-discostic-pass2.out` |
+| `stage2-single-timestep/figures-o1/stage2-{wall,gflops,gb}.png`, `stage2_data.csv` | `-O3` TSV and `measured-o1/stage2-measured-1.tsv` | `simulated/` and `simulated-o1/` pass-2 |
 | `stage3-multi-timestep/figures/stage3-{wall,gflops,gb}.png`, `stage3_data.csv` | `stage3-measured.tsv` | `simulated/<cfg>/slurm-discostic-pass2.out` |
 | `stage3-multi-timestep/figures-o1/stage3-{wall,gflops,gb}.png`, `stage3_data.csv` | `-O3` TSV and `measured-o1/stage3-measured.tsv` | `simulated/` and `simulated-o1/` pass-2 |
 | `stage4-idlewave/figures/stage4-{wall,gflops,gb}.png`, `stage4_metrics.csv` | `stage4-measured.tsv` (last `icx` and `spr` rows) | `simulated/{icx,spr}/slurm-discostic-pass2.out` |
