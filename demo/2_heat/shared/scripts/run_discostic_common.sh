@@ -49,6 +49,9 @@ cp "${TC_CONFIG_FILE}" "${JOB_CFG}"
 cp "${JOB_CFG}" config.cfg
 
 FILENAME=$(awk -F= '/^benchmark_kernel/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
+_ECM_STEM_FILE="${FILENAME}"
+_ECM_STEM_P1=$(awk -F= '/^part1/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
+_ECM_STEM_P2=$(awk -F= '/^part2/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
 PART2=$(awk -F= '/^part2/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
 
 if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
@@ -67,17 +70,40 @@ _restore_kerncraft_scratch() {
         fi
     fi
 }
-_restore_discostic_repo() {
-    git -C "${ROOT}" checkout -- config.cfg test/P2P.hpp 2>/dev/null || true
-    git -C "${ROOT}" checkout -- nodelevel/configs/HEAT_FILE.cfg 2>/dev/null || true
+_discostic_cleanup_ecm() {
+    local stem dir f base
+    for stem in "${_ECM_STEM_FILE:-}" "${_ECM_STEM_P1:-}" "${_ECM_STEM_P2:-}"; do
+        [ -n "${stem}" ] || continue
+        [ "${stem}" = "0" ] && continue
+        stem="$(basename "${stem}")"
+        for dir in "${ROOT}/nodelevel/configs" ${DISCOSTIC_ECM_SUBDIR:+"${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}"}; do
+            [ -d "${dir}" ] || continue
+            shopt -s nullglob
+            for f in "${dir}/${stem}"[0-9]*.cfg; do
+                base="$(basename "${f}")"
+                if [[ "${base}" =~ ^${stem}[0-9]+\.cfg$ ]]; then
+                    rm -f "${f}"
+                fi
+            done
+            shopt -u nullglob
+        done
+    done
     if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
         rm -rf "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}" 2>/dev/null || true
         rm -rf "${ROOT}/nodelevel/kernels/kerncraft-scratch/${DISCOSTIC_ECM_SUBDIR}" 2>/dev/null || true
     fi
 }
+_restore_discostic_repo() {
+    git -C "${ROOT}" checkout -- config.cfg test/P2P.hpp 2>/dev/null || true
+    git -C "${ROOT}" checkout -- nodelevel/configs/HEAT_FILE.cfg 2>/dev/null || true
+    _discostic_cleanup_ecm
+}
 _on_exit() {
+    local rc=$?
+    trap - EXIT INT TERM
     _restore_kerncraft_scratch
     _restore_discostic_repo
+    exit "${rc}"
 }
 _install_kerncraft_scratch() {
     if [ -z "${DISCOSTIC_KERNCRAFT_SCRATCH:-}" ]; then
@@ -92,12 +118,26 @@ _install_kerncraft_scratch() {
     rm -f "${KERN_DEFAULT}"
     ln -sfn "${DISCOSTIC_KERNCRAFT_SCRATCH}" "${KERN_DEFAULT}"
 }
-trap _on_exit EXIT
+trap _on_exit EXIT INT TERM
 _install_kerncraft_scratch
 
-rm -f "${ROOT}/nodelevel/configs/${FILENAME}"*.cfg 2>/dev/null || true
+# KERNEL<digits>.cfg only. A stem glob also matched the hand KERNEL.cfg.
+_rm_numbered_ecm() {
+    local dir="$1" stem="$2" f base
+    [ -n "${stem}" ] || return 0
+    [ -d "${dir}" ] || return 0
+    shopt -s nullglob
+    for f in "${dir}/${stem}"[0-9]*.cfg; do
+        base="$(basename "${f}")"
+        if [[ "${base}" =~ ^${stem}[0-9]+\.cfg$ ]]; then
+            rm -f "${f}"
+        fi
+    done
+    shopt -u nullglob
+}
+_rm_numbered_ecm "${ROOT}/nodelevel/configs" "${FILENAME}"
 if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
-    rm -f "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}/${FILENAME}"*.cfg 2>/dev/null || true
+    _rm_numbered_ecm "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}" "${FILENAME}"
 fi
 BASE_ECM_CFG="${ROOT}/nodelevel/configs/${FILENAME}.cfg"
 if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
@@ -191,7 +231,10 @@ cat "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR:-}${DISCOSTIC_ECM_SUBDIR:+
     || echo "[POST-PASS1] Rank 0 cfg missing"
 
 if [ "${PART2}" != "0" ]; then
-    rm -f "${ROOT}/nodelevel/configs/${FILENAME}"*.cfg 2>/dev/null || true
+    _rm_numbered_ecm "${ROOT}/nodelevel/configs" "${FILENAME}"
+    if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
+        _rm_numbered_ecm "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}" "${FILENAME}"
+    fi
     if [ -f "${BASE_ECM_CFG}" ]; then
         for num in $(seq 0 "${TC_PROCNUMBERS}"); do
             cp "${BASE_ECM_CFG}" "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR:-}${DISCOSTIC_ECM_SUBDIR:+/}${FILENAME}${num}.cfg"
