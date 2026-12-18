@@ -250,12 +250,12 @@ def write_metric_csv(path: Path, rows: list[list], header: list[str]) -> None:
 
 
 S2_PANEL_TITLE = {
-    "icx-tpn1-1": "(a) ICX, task_per_node=1\n(36 ranks × 36 nodes)",
+    "icx-tpn1-1": "(a) ICX, task_per_node=1\n(36 ranks, 1 per node on 36 nodes)",
     "icx-socket-1": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
     "icx": "(a) ICX idlewave\n(full node, 72 ranks)",
 }
 S3_PANEL_TITLE = {
-    "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks)",
+    "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks, 1 per node on 36 nodes)",
     "icx-socket": "(b) ICX, task_per_node=36 (full socket)",
 }
 

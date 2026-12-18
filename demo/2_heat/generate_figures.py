@@ -398,11 +398,11 @@ def annotate_line_errors(ax, xs, meas_y, sim_y, pen_y=None):
 
 
 S2_PANEL_TITLE = {
-    "icx-tpn1-1": "(a) ICX, task_per_node=1\n(36 ranks × 36 nodes)",
+    "icx-tpn1-1": "(a) ICX, task_per_node=1\n(36 ranks, 1 per node on 36 nodes)",
     "icx-socket-1": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
 }
 S3_PANEL_TITLE = {
-    "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks)",
+    "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks, 1 per node on 36 nodes)",
     "icx-socket": "(b) ICX, task_per_node=36 (full socket)",
 }
 
@@ -580,7 +580,7 @@ def emit_metric_set(
     specs = [
         ("wall", "Wall time [s]", lambda m, s: m if s is None else s, True),
         ("mlup", "Performance [MLUP/s]", lambda m, s: m["mlup_s"] if s is None else _heat_rates(m, s)["mlup_s"], False),
-        ("gf", "Performance [GF/s]", lambda m, s: m["gf_s"] if s is None else _heat_rates(m, s)["gf_s"], False),
+        ("gf", "Performance [GFlop/s]", lambda m, s: m["gf_s"] if s is None else _heat_rates(m, s)["gf_s"], False),
         ("gb", "Bandwidth [GB/s]", lambda m, s: m["gb_s"] if s is None else _heat_rates(m, s)["gb_s"], False),
     ]
     has_pen = include_penalty and any(p is not None for p in pen)
@@ -637,7 +637,7 @@ def make_stage2() -> list[Path]:
     specs = [
         ("wall", dmetrics.STAGE2_WALL_YLABEL, True),
         ("mlup", "Performance [MLUP/s]", False),
-        ("gf", "Performance [GF/s]", False),
+        ("gf", "Performance [GFlop/s]", False),
         ("gb", "Bandwidth [GB/s]", False),
     ]
     rows = []
@@ -827,7 +827,7 @@ def make_stage3() -> list[Path]:
     metric_map = [
         ("wall", "Wall time [s]", "meas_w", "sim_w", "pen_w", "s"),
         ("mlup", "Performance [MLUP/s]", "meas_m", "sim_m", "pen_m", ""),
-        ("gf", "Performance [GF/s]", "meas_g", "sim_g", "pen_g", ""),
+        ("gf", "Performance [GFlop/s]", "meas_g", "sim_g", "pen_g", ""),
         ("gb", "Bandwidth [GB/s]", "meas_b", "sim_b", "pen_b", ""),
     ]
     usable = [p for p, _ in platforms if pack[p]["meas_w"]]
@@ -1059,7 +1059,7 @@ def make_stage5() -> list[Path]:
     metric_specs = [
         ("wall", "Wall time [s]", "meas_w", "sim_w", "pen_w"),
         ("mlup", "Performance [MLUP/s]", "meas_m", "sim_m", "pen_m"),
-        ("gf", "Performance [GF/s]", "meas_g", "sim_g", "pen_g"),
+        ("gf", "Performance [GFlop/s]", "meas_g", "sim_g", "pen_g"),
         ("gb", "Bandwidth [GB/s]", "meas_b", "sim_b", "pen_b"),
         ("efficiency", "Efficiency", "meas_e", "sim_e", "pen_e"),
     ]

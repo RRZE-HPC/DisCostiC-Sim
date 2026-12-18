@@ -638,7 +638,7 @@ def make_stage2() -> list[Path]:
     paths: list[Path] = []
     specs = [
         ("wall", dmetrics.STAGE2_WALL_YLABEL, True),
-        ("gflops", "Performance [Gflops/s]", False),
+        ("gflops", "Performance [GFlop/s]", False),
         ("gb", "Bandwidth [GB/s] (write-allocate)", False),
     ]
 
@@ -774,12 +774,12 @@ CLASSIC_SIM = "DisCostiC simulation"
 CLASSIC_MEAS = "MPI benchmark"
 
 S2_PANEL_TITLE = {
-    "icx-tpn1-1": "(a) ICX, task_per_node=1\n(36 ranks × 36 nodes)",
+    "icx-tpn1-1": "(a) ICX, task_per_node=1\n(36 ranks, 1 per node on 36 nodes)",
     "icx-socket-1": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
     "spr-socket-1": "(c) SPR, task_per_node=52\n(full socket, 52 ranks)",
 }
 S3_PANEL_TITLE = {
-    "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks)",
+    "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks, 1 per node on 36 nodes)",
     "icx-socket": "(b) ICX, task_per_node=36 (full socket)",
     "spr-socket": "(c) SPR, task_per_node=52 (full socket)",
 }
@@ -995,7 +995,7 @@ def make_stage3() -> list[Path]:
     paths: list[Path] = []
     metric_map = [
         ("wall", "Wall time [s]", "meas_w", "sim_w", "meas_o1_w", "o1_w", "s"),
-        ("gflops", "Performance [Gflops/s]", "meas_g", "sim_g", "meas_o1_g", "o1_g", ""),
+        ("gflops", "Performance [GFlop/s]", "meas_g", "sim_g", "meas_o1_g", "o1_g", ""),
         ("gb", "Bandwidth [GB/s] (write-allocate)", "meas_b", "sim_b", "meas_o1_b", "o1_b", ""),
     ]
     usable = [p for p, _ in platforms if pack[p]["meas_w"]]
