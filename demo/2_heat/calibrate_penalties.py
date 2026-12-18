@@ -73,12 +73,12 @@ def set_penalty(cfg: Path, penalty_ns: float) -> None:
 CASES: list[tuple[str, str, str, int, Path, Path, Path]] = [
     (
         "2",
-        "icx-tpn1-100",
-        "icx-tpn1-100",
-        100,
-        TC / "stage2-single-timestep/results/measured/stage2-measured-100.tsv",
-        TC / "stage2-single-timestep/results/simulated/icx-tpn1-100",
-        TC / "stage2-single-timestep/configs-penalty/icx-tpn1-100.cfg",
+        "icx-tpn1-1",
+        "icx-tpn1-1",
+        1,
+        TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv",
+        TC / "stage2-single-timestep/results/simulated/icx-tpn1-1",
+        TC / "stage2-single-timestep/configs-penalty/icx-tpn1-1.cfg",
     ),
     (
         "3",

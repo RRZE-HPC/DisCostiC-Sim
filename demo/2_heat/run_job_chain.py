@@ -126,7 +126,6 @@ STEPS: list[Step] = [
     Step("S5 measured weak-icx-32node", TC / "stage5-scaling/jobs/measured/weak-icx-32node.sh", nodes=32, ntasks=2304, mem_gb=200, time_h=0.27),
     Step("S5 sim weak-icx-32node", TC / "stage5-scaling/jobs/simulated/weak-icx-32node.sh", nodes=32, ntasks=2304, mem_gb=200, time_h=1.54),
     Step("Calibrate penalties", command=str(TC / "calibrate_penalties.py")),
-    Step("Calibrate stage2 1step", command=str(TC / "calibrate_stage2_1step.py")),
     Step("S2-penalty sim ICX tpn1", TC / "stage2-single-timestep/jobs/simulated-penalty/icx-tpn1-1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
     Step("S3-penalty sim ICX tpn1 100", TC / "stage3-multi-timestep/jobs/simulated-penalty/icx-tpn1-100.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
     Step("S3-penalty sim ICX tpn1 1000", TC / "stage3-multi-timestep/jobs/simulated-penalty/icx-tpn1-1000.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
@@ -250,8 +249,18 @@ def _verify_penalty_sim(
     require_stf: bool = False,
     tsv: Path | None = None,
 ) -> bool:
-    pairs = _active_penalty_pairs(tsv) if tsv is not None else _active_penalty_pairs()
-    if (stage, config) not in pairs:
+    """Done only from a real run, never from HEAT_FILE_ecm.cfg.
+
+    The active list is gitignored. A missing list is not "no penalty
+    needed": that is how a fresh tree skipped every penalty simulation.
+    When the list exists and this config is absent, no penalty run is
+    required. Otherwise the pass-2 log (and the Stage 4 trace, when
+    requested) has to be present.
+    """
+    src = ACTIVE_TSV if tsv is None else tsv
+    if not src.is_file():
+        return False
+    if (stage, config) not in _active_penalty_pairs(src):
         return True
     return _sim_ok(sim_dir, base, require_stf=require_stf)
 
@@ -334,13 +343,11 @@ VERIFY: dict[str, Callable[[], bool]] = {
     "S5 measured weak-icx-32node": lambda: _verify_s5_meas("weak-icx-32node"),
     "S5 sim weak-icx-32node": lambda: _verify_s5_sim("weak-icx-32node"),
     "Calibrate penalties": _verify_calibrate,
-    "Calibrate stage2 1step": lambda: (TC / "penalty_active_1step.tsv").is_file(),
     "S2-penalty sim ICX tpn1": lambda: _verify_penalty_sim(
         "2",
         "icx-tpn1-1",
         TC / "stage2-single-timestep/results/simulated-penalty/icx-tpn1-1",
         "icx-tpn1-1-penalty",
-        tsv=TC / "penalty_active_1step.tsv",
     ),
     "S3-penalty sim ICX tpn1 100": lambda: _verify_penalty_sim(
         "3",
