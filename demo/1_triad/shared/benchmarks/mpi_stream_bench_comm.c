@@ -12,6 +12,47 @@
 #define COMM_BUFSIZE_DEFAULT 20000  /* doubles — must match STREAM_FILE.hpp default */
 #define STREAM_SCALAR 55.0
 #define ALIGN_BYTES 64
+#define STREAM_WARMUP 10
+
+static int cmp_double(const void *a, const void *b)
+{
+    double da = *(const double *)a;
+    double db = *(const double *)b;
+    return (da > db) - (da < db);
+}
+
+static double median_of(double *v, int n)
+{
+    qsort(v, (size_t)n, sizeof(double), cmp_double);
+    if (n % 2)
+        return v[n / 2];
+    return 0.5 * (v[n / 2 - 1] + v[n / 2]);
+}
+
+static void stream_step(double **a, double **b, double *c, long n, double scalar,
+                        double *sbuf_top, double *rbuf_top,
+                        double *sbuf_bottom, double *rbuf_bottom,
+                        int comm_bufsize, int top, int bottom)
+{
+    long i;
+    for (i = 0; i < n; i++)
+        (*a)[i] = (*b)[i] + scalar * c[i];
+    __asm__ volatile("" ::: "memory");
+    {
+        double *tmp = *a;
+        *a = *b;
+        *b = tmp;
+    }
+    {
+        MPI_Request reqs[4] = {MPI_REQUEST_NULL, MPI_REQUEST_NULL,
+                               MPI_REQUEST_NULL, MPI_REQUEST_NULL};
+        MPI_Isend(sbuf_top, comm_bufsize, MPI_DOUBLE, top, 1, MPI_COMM_WORLD, &reqs[0]);
+        MPI_Irecv(rbuf_top, comm_bufsize, MPI_DOUBLE, top, 2, MPI_COMM_WORLD, &reqs[1]);
+        MPI_Isend(sbuf_bottom, comm_bufsize, MPI_DOUBLE, bottom, 2, MPI_COMM_WORLD, &reqs[2]);
+        MPI_Irecv(rbuf_bottom, comm_bufsize, MPI_DOUBLE, bottom, 1, MPI_COMM_WORLD, &reqs[3]);
+        MPI_Waitall(4, reqs, MPI_STATUSES_IGNORE);
+    }
+}
 
 static void *xaligned_alloc(size_t alignment, size_t size)
 {
@@ -100,52 +141,40 @@ int main(int argc, char **argv)
     int per_iter = per_iter_env && strcmp(per_iter_env, "1") == 0;
 
     MPI_Barrier(MPI_COMM_WORLD);
+    if (per_iter) {
+        int w;
+        for (w = 0; w < STREAM_WARMUP; w++)
+            stream_step(&a, &b, c, n, scalar, sbuf_top, rbuf_top, sbuf_bottom, rbuf_bottom,
+                        comm_bufsize, top, bottom);
+    }
     double t0 = MPI_Wtime();
 
     if (!per_iter) {
-        for (int r = 0; r < ntimes; r++) {
-            for (long i = 0; i < n; i++) {
-                a[i] = b[i] + scalar * c[i];
-            }
-            __asm__ volatile("" ::: "memory");
-            double *tmp = a;
-            a = b;
-            b = tmp;
-
-            MPI_Request reqs[4] = {MPI_REQUEST_NULL, MPI_REQUEST_NULL,
-                                   MPI_REQUEST_NULL, MPI_REQUEST_NULL};
-            MPI_Isend(sbuf_top, comm_bufsize, MPI_DOUBLE, top, 1, MPI_COMM_WORLD, &reqs[0]);
-            MPI_Irecv(rbuf_top, comm_bufsize, MPI_DOUBLE, top, 2, MPI_COMM_WORLD, &reqs[1]);
-            MPI_Isend(sbuf_bottom, comm_bufsize, MPI_DOUBLE, bottom, 2, MPI_COMM_WORLD, &reqs[2]);
-            MPI_Irecv(rbuf_bottom, comm_bufsize, MPI_DOUBLE, bottom, 1, MPI_COMM_WORLD, &reqs[3]);
-            MPI_Waitall(4, reqs, MPI_STATUSES_IGNORE);
-        }
+        for (int r = 0; r < ntimes; r++)
+            stream_step(&a, &b, c, n, scalar, sbuf_top, rbuf_top, sbuf_bottom, rbuf_bottom,
+                        comm_bufsize, top, bottom);
     } else {
+        double *all = NULL;
+        if (rank == 0)
+            all = (double *)malloc((size_t)nprocs * sizeof(double));
         for (int r = 0; r < ntimes; r++) {
             MPI_Barrier(MPI_COMM_WORLD);
             double t_iter = MPI_Wtime();
-            for (long i = 0; i < n; i++) {
-                a[i] = b[i] + scalar * c[i];
-            }
-            __asm__ volatile("" ::: "memory");
-            double *tmp = a;
-            a = b;
-            b = tmp;
-
-            MPI_Request reqs[4] = {MPI_REQUEST_NULL, MPI_REQUEST_NULL,
-                                   MPI_REQUEST_NULL, MPI_REQUEST_NULL};
-            MPI_Isend(sbuf_top, comm_bufsize, MPI_DOUBLE, top, 1, MPI_COMM_WORLD, &reqs[0]);
-            MPI_Irecv(rbuf_top, comm_bufsize, MPI_DOUBLE, top, 2, MPI_COMM_WORLD, &reqs[1]);
-            MPI_Isend(sbuf_bottom, comm_bufsize, MPI_DOUBLE, bottom, 2, MPI_COMM_WORLD, &reqs[2]);
-            MPI_Irecv(rbuf_bottom, comm_bufsize, MPI_DOUBLE, bottom, 1, MPI_COMM_WORLD, &reqs[3]);
-            MPI_Waitall(4, reqs, MPI_STATUSES_IGNORE);
+            stream_step(&a, &b, c, n, scalar, sbuf_top, rbuf_top, sbuf_bottom, rbuf_bottom,
+                        comm_bufsize, top, bottom);
             t_iter = MPI_Wtime() - t_iter;
-            double tmax = 0.0;
-            MPI_Reduce(&t_iter, &tmax, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+            MPI_Gather(&t_iter, 1, MPI_DOUBLE, all, 1, MPI_DOUBLE, 0, MPI_COMM_WORLD);
             if (rank == 0) {
+                double tmax = all[0];
+                int i;
+                for (i = 1; i < nprocs; i++)
+                    if (all[i] > tmax)
+                        tmax = all[i];
                 printf("iter_max_seconds=%d %.6f\n", r, tmax);
+                printf("iter_median_seconds=%d %.6f\n", r, median_of(all, nprocs));
             }
         }
+        free(all);
     }
 
     MPI_Barrier(MPI_COMM_WORLD);
