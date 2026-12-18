@@ -66,7 +66,7 @@ python3 5_collectives/generate_figures.py --stages 1
 
 HEAT, STREAM, Pi, and ray tracing + optical flow score **wall time**. The simulated value is the max-rank `runtime [s]` in the pass-2 block `FULL APPLICATION PERFORMANCE (for all ranks):`. The measured value is `wall_seconds` in the stage TSV. Duplicate `config` rows: the last row wins.
 
-Stage 2 scores one steady timestep. The measurement runs 21 iterations, drops the first, and stores the median of the slowest rank on the other 20 in `wall_seconds` (`ntimes = 1` in the rate formulas). `wall_min`, `wall_max`, and `n_repeats` are on the same row.
+Stage 2 is one timestep, plus a node-filling series on one node (ICX for every demo, SPR for Triad). The measurement runs 10 untimed warm-up steps and 20 scored steps. `wall_seconds` is the slowest rank's mean over those 20 steps: for STREAM and HEAT, the sum of the 20 per-step maxima divided by 20; for Pi and ray tracing + optical flow, the slowest rank's own 20 step durations divided by 20. `wall_step_max_median` is the median of the per-step maxima. `wall_rank_median` is the median of the per-step medians. Figures score `wall_seconds`. `ntimes = 1` in the rate formulas.
 
 ```
 wall_err = (sim − meas) / meas

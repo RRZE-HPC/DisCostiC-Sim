@@ -12,12 +12,12 @@ Suite overview: [`../README.md`](../README.md).
 | Stage | What it checks | Platforms |
 |------:|----------------|-----------|
 | 1 | ECM model and measured wall | ICX socket · ICX tpn=1 · SPR socket |
-| 2 | One timestep, warm-up plus 20 repeats, median scored | ICX socket · ICX tpn=1 · SPR socket |
+| 2 | One timestep, 10 untimed warm-up steps plus 20 scored steps (slowest-rank mean) | ICX socket · ICX tpn=1 · SPR socket · node fill |
 | 3 | Cost versus iteration count | 100 / 1 000 / 10 000 iterations, same platforms |
 | 4 | Idle-wave delay | ICX 1 node × 72 ranks · SPR 1 node × 104 ranks |
 | 5 | Strong and weak scaling | ICX 1–32 nodes · SPR 1–8 nodes (`spr1tb` allows at most 8) |
 
-An optional stage-2 full-node test (ICX, 1 node × 72 ranks) is kept under `jobs/measured/icx-onenode.sh` and `jobs/simulated/icx-onenode-100.sh`. It is not in `run_job_chain.py` and is not plotted.
+Stage 2 also fills one ICX node (1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 36, 54, 72 cores) and one SPR node (1, 2, 4, 6, 8, 10, 12, 13, 26, 39, 52, 65, 78, 91, 104 cores). The problem size stays at the socket size. Figures: `stage2-single-timestep/figures/stage2-nodefill-{icx,spr}-{wall,gflops,gb}.png` and `stage2-nodefill-{icx,spr}.csv`.
 
 Build flags for the measured bench:
 

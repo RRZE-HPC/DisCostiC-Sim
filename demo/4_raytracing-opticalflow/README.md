@@ -18,7 +18,7 @@ Suite overview: [`../README.md`](../README.md).
 | Stage | What it checks | Platforms |
 |------:|----------------|-----------|
 | 1 | ECM model and measured wall | ICX socket · ICX tpn=1 |
-| 2 | One timestep, warm-up plus 20 repeats, median scored | ICX socket · ICX tpn=1 |
+| 2 | One timestep, 10 untimed warm-up steps plus 20 scored steps (slowest-rank mean) | ICX socket · ICX tpn=1 · ICX node fill |
 | 3 | Cost versus repetition count | 100 / 1 000 / 10 000, socket and tpn=1 |
 | 4 | Idle-wave delay | ICX, 1 node × 72 ranks (trace in Intel Trace Analyzer) |
 | 5 | Strong and weak scaling | 1 / 2 / 4 / 8 nodes |
@@ -66,6 +66,8 @@ ray-tracing-optical-flow-base \
 
 Demo jobs use `9 2 10 0.00001 4 <REPS> 0 0.625 0.0`. Stage 5 uses 100 outer repetitions. Strong scaling keeps MG = 9. Weak scaling raises MG with node count (9, then 10, 11, 12) and stops at 8 nodes.
 
+Stage 2 keeps the same method as the other demos: 10 untimed warm-up repetitions and 20 scored repetitions, and `wall_seconds` is the slowest rank's mean. A 300-repetition diagnostic (after those 10 untimed reps) showed this is not a pipeline that needs `n` repetitions to fill. The start-up slowdown lasts about 10 steps at 2, 8 and 36 cores. Settling is longer at 18 and 54 cores, where the Stage 2 value sits 14% and 10% above the settled tail (8 cores: 6%). The socket case, 36 cores, matches its settled slowest-rank mean (0.517 s vs 0.519 s). A slow upward creep appears only with many ranks (+6% within 300 reps at 36 cores, in the same direction as the +10% Stage 3 drift from 100 to 10 000 reps). At 72 cores, steps 232–274 jump to about 2 s. The last repetition is about 17% slower because the ring drains, which adds under 1% to a 20-step mean.
+
 `shared/scripts/measured_common.sh` sets `I_MPI_ASYNC_PROGRESS=1` only for single-node jobs with at most 36 ranks per node. One-rank-per-node jobs and 72-rank jobs leave it unset.
 
 ### Simulation
@@ -110,6 +112,8 @@ Recorded wall error on ICX, `-O3`:
 | Stage 5 weak, 2–8 nodes | about −25% to −37% |
 
 ## Figures
+
+Node fill uses the socket image at 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 36, 54 and 72 cores. Figures: `stage2-single-timestep/figures/stage2-nodefill-icx-{wall,mpix}.png` and `stage2-nodefill-icx.csv`.
 
 `generate_figures.py` reads the files below. Each metric is its own PNG. Stage 2 draws one panel per platform. Stage 3 draws wall or rate lines with `|% error|` on a second axis. Stage 5 annotates that error on the lines; the y-axis starts at 0 except for efficiency, and node ticks are powers of two. Stage 4 has no Gantt chart.
 

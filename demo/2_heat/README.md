@@ -12,12 +12,12 @@ Suite overview: [`../README.md`](../README.md).
 | Stage | What it checks | Platforms |
 |------:|----------------|-----------|
 | 1 | ECM model and measured wall | ICX socket · ICX tpn=1 |
-| 2 | One timestep, warm-up plus 20 repeats, median scored | ICX socket · ICX tpn=1 |
+| 2 | One timestep, 10 untimed warm-up steps plus 20 scored steps (slowest-rank mean) | ICX socket · ICX tpn=1 · node fill |
 | 3 | Cost versus iteration count | 100 / 1 000 / 10 000 iterations, socket and tpn=1 |
 | 4 | Idle-wave delay | ICX, 1 node × 72 ranks (trace in Intel Trace Analyzer) |
 | 5 | Strong and weak scaling | 1 / 2 / 4 / 8 / 16 / 32 nodes × 72 ranks |
 
-An optional stage-2 full-node test (1 node × 72 ranks) is kept under `jobs/measured/icx-onenode.sh` and `jobs/simulated/icx-onenode-100.sh`. It is not in `run_job_chain.py` and is not plotted.
+Stage 2 also fills one ICX node at 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 36, 54 and 72 cores, with the socket grid held fixed. Figures: `stage2-single-timestep/figures/stage2-nodefill-icx-{wall,gf,gb}.png` and `stage2-nodefill-icx.csv`.
 
 ### Grid
 

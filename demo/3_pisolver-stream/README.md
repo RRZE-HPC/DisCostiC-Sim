@@ -14,12 +14,12 @@ Defaults: `Nsteps = 3600000000`, `N = 1360000000`, scalar `0.41`, `penalty = 0`,
 | Stage | What it checks | Platforms |
 |------:|----------------|-----------|
 | 1 | ECM model and measured wall | ICX socket · ICX tpn=1 |
-| 2 | One timestep, warm-up plus 20 repeats, median scored | ICX socket · ICX tpn=1 |
+| 2 | One timestep, 10 untimed warm-up steps plus 20 scored steps (slowest-rank mean) | ICX socket · ICX tpn=1 · node fill |
 | 3 | Cost versus iteration count | 100 / 1 000 / 10 000 iterations, socket and tpn=1 |
 | 4 | Idle-wave delay | ICX, 1 node × 72 ranks (trace in Intel Trace Analyzer) |
 | 5 | Strong and weak scaling | 1 / 2 / 4 / 8 / 16 / 32 nodes |
 
-An optional stage-2 full-node test (1 node × 72 ranks) is kept under `jobs/measured/icx-onenode.sh` and `jobs/simulated/icx-onenode-100.sh`. It is not in `run_job_chain.py`. `generate_figures.py` adds `icx-onenode-100` to the stage-2 plot only when that TSV row and pass-2 file already exist.
+Stage 2 also fills one ICX node at 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 36, 54 and 72 cores, with the socket problem size held fixed. Figures: `stage2-single-timestep/figures/stage2-nodefill-icx-{wall,gflops,gb}.png` and `stage2-nodefill-icx.csv`.
 
 ## Layout
 
@@ -65,7 +65,7 @@ Optional full-node test, not part of the chain:
 
 ```bash
 # sbatch stage2-single-timestep/jobs/measured/icx-onenode.sh
-# sbatch stage2-single-timestep/jobs/simulated/icx-onenode-100.sh
+# sbatch stage2-single-timestep/jobs/simulated/icx-onenode-1.sh
 ```
 
 Stage 4 injects a one-rank delay. The scoring measurement is not traced, so Intel Trace Collector does not change `wall_seconds`. Simulations in stages 2–5 convert `{chromevizfilename}.single.stf` inside the job and fail the job if that conversion fails. The measured trace is a separate stage-4 job.
