@@ -12,6 +12,9 @@
 
 #include "../../include/ConfigParser.hpp"
 #include "../../include/YAMLParser.hpp"
+#include <cctype>
+#include <iostream>
+#include <string>
 
 extern int scaling_cores;
 extern int bytes_to_send;
@@ -75,6 +78,32 @@ public:
 
 	NodeModel(Machine &machine, ECM &ecm, DisCosTiC_Datatype flops, std::string &filename) : machine_(machine), ecm_(ecm), flops_(flops), filename_(filename) {}
 
+	// A missing T_<c>ECM used to become 0. Print the kernel, key and file once, then abort.
+	static void require_ecm_key(UserInterface::ConfigParser *cfg, const std::string &key)
+	{
+		if (cfg->getKey(key))
+			return;
+		int rank = 0;
+		MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+		if (rank == 0)
+		{
+			const std::string &path = cfg->getFileName();
+			std::string kernel = path;
+			const auto slash = kernel.find_last_of('/');
+			if (slash != std::string::npos)
+				kernel = kernel.substr(slash + 1);
+			const std::string suffix = ".cfg";
+			if (kernel.size() >= suffix.size() && kernel.compare(kernel.size() - suffix.size(), suffix.size(), suffix) == 0)
+				kernel.erase(kernel.size() - suffix.size());
+			while (!kernel.empty() && std::isdigit(static_cast<unsigned char>(kernel.back())))
+				kernel.pop_back();
+			std::cerr << "Missing ECM key " << key
+			          << " kernel " << kernel
+			          << " config " << path << std::endl;
+		}
+		MPI_Abort(MPI_COMM_WORLD, 1);
+	}
+
 	NodeModel(UserInterface::ConfigParser *CFG_args, UserInterface::YAMLParser YAML_args, UserInterface::ConfigParser *CFG_args2, std::string ECM_core)
 	{
 		machine_.n_cores_ = YAML_args.cores_per_chip * YAML_args.chips_per_node;
@@ -95,6 +124,7 @@ public:
 			ecm_.T_L2L3_ = CFG_args2->getValue<DisCosTiC_Timetype>("T_L2L3");
 			ecm_.T_L3Mem_ = CFG_args2->getValue<DisCosTiC_Timetype>("T_L3Mem");
 			ecm_.T_ECM_ = CFG_args2->getValue<DisCosTiC_Timetype>("T_ECM");
+			require_ecm_key(CFG_args2, "T_" + ECM_core + "ECM");
 			ecm_.T_MECM_ = CFG_args2->getValue<DisCosTiC_Timetype>("T_" + ECM_core + "ECM");
 			ecm_.ECM_core = std::stod(ECM_core);
 
@@ -108,6 +138,7 @@ public:
 			ecm_.T_L2L3_ = CFG_args2->getValue<DisCosTiC_Timetype>("T_L2L3_Secondary");
 			ecm_.T_L3Mem_ = CFG_args2->getValue<DisCosTiC_Timetype>("T_L3Mem_Secondary");
 			ecm_.T_ECM_ = CFG_args2->getValue<DisCosTiC_Timetype>("T_ECM_Secondary");
+			require_ecm_key(CFG_args2, "T_" + ECM_core + "ECM_Secondary");
 			ecm_.T_MECM_ = CFG_args2->getValue<DisCosTiC_Timetype>("T_" + ECM_core + "ECM_Secondary");
 			ecm_.ECM_core = std::stod(ECM_core);
 
