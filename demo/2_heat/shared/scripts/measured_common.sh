@@ -181,6 +181,37 @@ measured_srun_traced() {
     return 1
 }
 
+# 10 untimed warm-up steps are not printed. Every printed step is scored.
+# Prints: mean_of_max  median_of_max  min  max  n  median_of_per_step_median
+measured_parse_iter_max() {
+    local logfile=$1
+    python3 - "$logfile" <<'PY'
+import re, sys, statistics
+path = sys.argv[1]
+maxes, meds = {}, {}
+with open(path, errors="replace") as f:
+    for line in f:
+        m = re.match(r"iter_max_seconds=(\d+)\s+([0-9.eE+-]+)", line.strip())
+        d = re.match(r"iter_median_seconds=(\d+)\s+([0-9.eE+-]+)", line.strip())
+        if m:
+            maxes[int(m.group(1))] = float(m.group(2))
+        elif d:
+            meds[int(d.group(1))] = float(d.group(2))
+if not maxes:
+    sys.stderr.write("ERROR: no iter_max_seconds lines in %s\n" % path)
+    sys.exit(1)
+steps = sorted(maxes)
+if any(i not in meds for i in steps):
+    sys.stderr.write("ERROR: iter_median_seconds missing in %s\n" % path)
+    sys.exit(1)
+scored = [maxes[i] for i in steps]
+rank_med = [meds[i] for i in steps]
+print("%.6f %.6f %.6f %.6f %d %.6f" % (
+    sum(scored) / len(scored), statistics.median(scored),
+    min(scored), max(scored), len(scored), statistics.median(rank_med)))
+PY
+}
+
 measured_tsv_append() {
     local tsv=$1 frag=$2
     exec 9>"${TSV_LOCK}"

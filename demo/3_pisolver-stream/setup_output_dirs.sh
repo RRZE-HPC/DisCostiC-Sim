@@ -12,11 +12,17 @@ mkdir -p \
   "${SCRIPT_DIR}/stage1-ecm-modeling/figures" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/measured" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/measured/icx-socket-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/measured/icx-socket-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/measured/icx-tpn1-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/measured/icx-tpn1-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/measured/icx-onenode-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/measured/icx-onenode-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-socket-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-socket-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-tpn1-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-tpn1-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-onenode-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-onenode-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/figures" \
   "${SCRIPT_DIR}/stage3-multi-timestep/results/measured" \
   "${SCRIPT_DIR}/stage3-multi-timestep/results/simulated/icx-socket-100" \

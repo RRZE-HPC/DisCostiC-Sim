@@ -255,13 +255,13 @@ def write_metric_csv(path: Path, rows: list[list], header: list[str]) -> None:
 
 
 S2_PANEL_TITLE = {
-    "icx-tpn1-100": "(a) ICX, task_per_node=1\n(36 ranks × 36 nodes)",
-    "icx-socket-100": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
-    "icx-onenode-100": "(c) ICX, task_per_node=72\n(full node, 72 ranks)",
+    "icx-tpn1-1": "(a) ICX, task_per_node=1\n(36 ranks, 1 per node on 36 nodes)",
+    "icx-socket-1": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
+    "icx-onenode-1": "(c) ICX, task_per_node=72\n(full node, 72 ranks)",
     "icx": "(a) ICX idlewave\n(full node, 72 ranks)",
 }
 S3_PANEL_TITLE = {
-    "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks)",
+    "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks, 1 per node on 36 nodes)",
     "icx-socket": "(b) ICX, task_per_node=36 (full socket)",
 }
 
@@ -384,7 +384,7 @@ def finish_s2_combined(fig) -> None:
     fig.suptitle("Stage 2: Single-Timestep Validation — Pi solver + STREAM (-O3)", fontsize=12, y=0.985)
     fig.text(
         0.5, 0.925,
-        r"N=1.36×10$^9$ STREAM, Nsteps=3.6×10$^9$ Pi, 100 iterations",
+        r"N=1.36×10$^9$ STREAM, Nsteps=3.6×10$^9$ Pi, " + dmetrics.stage2_subtitle(),
         ha="center", fontsize=10,
     )
     fig.legend(
@@ -420,11 +420,11 @@ def make_stage1() -> list[Path]:
 
     pi_cfg = resolve_ecm_cfg(
         REPO_ROOT / "nodelevel/configs/DIVIDE.cfg",
-        TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-100/DIVIDE_ecm.cfg",
+        TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-1/DIVIDE_ecm.cfg",
     )
     stream_cfg = resolve_ecm_cfg(
         REPO_ROOT / "nodelevel/configs/STREAM.cfg",
-        TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-100/STREAM_ecm.cfg",
+        TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-1/STREAM_ecm.cfg",
     )
     pi_vals = maybe_load_ecm_from_cfg(pi_cfg or Path(), ECM_PI_ICX)
     stream_vals = maybe_load_ecm_from_cfg(stream_cfg or Path(), ECM_STREAM_ICX)
@@ -516,13 +516,13 @@ def make_stage2() -> list[Path]:
     fig_dir = TC_ROOT / "stage2-single-timestep/figures"
     unlink_stale(fig_dir, ["stage2-sim-vs-measured*.png", "stage2-wall-error.png", "*stream_gf*", "*pi_gf*", "*stream_gb*"])
     meas_dir = TC_ROOT / "stage2-single-timestep/results/measured"
-    meas = parse_measured_tsv(meas_dir / "stage2-measured-100.tsv")
-    # icx-onenode-100 is an optional full-node test kept from earlier runs.
+    meas = parse_measured_tsv(meas_dir / "stage2-measured-1.tsv")
+    # icx-onenode-1 is an optional full-node test.
     # It is not a run_job_chain.py step; the row is plotted only when its artifacts exist.
     configs = [
-        "icx-tpn1-100",
-        "icx-socket-100",
-        "icx-onenode-100",
+        "icx-tpn1-1",
+        "icx-socket-1",
+        "icx-onenode-1",
     ]
     rows_data: list[tuple[str, dict, float, dict]] = []
     csv_rows: list[list] = []
@@ -542,6 +542,8 @@ def make_stage2() -> list[Path]:
         return []
     paths: list[Path] = []
     for key, ylabel, is_wall in S2_S4_METRICS:
+        if is_wall:
+            ylabel = dmetrics.STAGE2_WALL_YLABEL
         fig, axes = plt.subplots(1, len(rows_data), figsize=(4.55 * len(rows_data), 5.15), squeeze=False)
         for ax, (cfg, m, s, sr) in zip(axes[0], rows_data):
             sim_v, meas_v = _s2_values(m, sr, s, is_wall=is_wall, key=key)
@@ -559,12 +561,62 @@ def make_stage2() -> list[Path]:
             draw_s2_panel(
                 ax_s, sim_v, meas_v, ylabel, S2_PANEL_TITLE.get(cfg, cfg), err, extra_box=extra,
             )
-            stem = cfg.replace("-100", "")
+            stem = cfg.removesuffix("-1")
             solo = fig_dir / f"stage2-{stem}-{key}.png"
             save_figure(fig_s, solo)
             paths.append(solo)
     write_metric_csv(fig_dir / "stage2_data.csv", csv_rows, CSV_HEADER)
     paths.append(fig_dir / "stage2_data.csv")
+    paths.extend(make_nodefill())
+    return paths
+
+
+def make_nodefill() -> list[Path]:
+    apply_thesis_style()
+    fig_dir = TC_ROOT / "stage2-single-timestep/figures"
+    meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv")
+    sim_root = TC_ROOT / "stage2-single-timestep/results/simulated"
+    paths: list[Path] = []
+    pts = []
+    for cfg, row in meas.items():
+        if not (cfg.startswith("icx-fill-") and cfg.endswith("-1")):
+            continue
+        got = sim_wall(sim_root / cfg)
+        if got is None:
+            print(f"  skip nodefill {cfg}: missing simulation")
+            continue
+        sim_s = got[0]
+        pts.append((int(cfg[len("icx-fill-"):-2]), row, sim_s, cfg))
+    pts.sort()
+    if not pts:
+        return paths
+    def rates(row, wall):
+        return dmetrics.pi_from_tsv_row(row["raw"], wall)
+    xs = [p[0] for p in pts]
+    series = {
+        "wall": (dmetrics.STAGE2_WALL_YLABEL, [p[1]["wall_s"] for p in pts], [p[2] for p in pts]),
+        "gflops": ("Performance [GFlop/s]", [rates(p[1], p[1]["wall_s"])["gflops"] for p in pts], [rates(p[1], p[2])["gflops"] for p in pts]),
+        "gb": ("STREAM bandwidth [GB/s]", [rates(p[1], p[1]["wall_s"])["stream_gb_s"] for p in pts], [rates(p[1], p[2])["stream_gb_s"] for p in pts]),
+    }
+    for key, (ylabel, ym, ys) in series.items():
+        fig, ax = plt.subplots(figsize=(7.2, 4.4))
+        ax.plot(xs, ym, "s-", color=C_MEAS, lw=1.8, label="Measured")
+        ax.plot(xs, ys, "o-", color=C_SIM, lw=1.8, label="Simulated")
+        ax.set_xlabel("Cores on the node")
+        ax.set_ylabel(ylabel)
+        ax.set_title(f"Stage 2 node fill · ICX · {ylabel}")
+        ax.legend(fontsize=8)
+        ax.grid(True, alpha=0.3)
+        fig.tight_layout()
+        out = fig_dir / f"stage2-nodefill-icx-{key}.png"
+        save_figure(fig, out)
+        paths.append(out)
+    csv_rows = []
+    for n, row, sim_s, cfg in pts:
+        csv_rows.append([cfg, n, f"{row['wall_s']:.6f}", f"{sim_s:.6f}", f"{dmetrics.signed_error_pct(sim_s, row['wall_s']):.4f}"])
+    csv_path = fig_dir / "stage2-nodefill-icx.csv"
+    write_metric_csv(csv_path, csv_rows, ["config", "cores", "meas_wall_s", "sim_wall_s", "wall_err_pct"])
+    paths.append(csv_path)
     return paths
 
 

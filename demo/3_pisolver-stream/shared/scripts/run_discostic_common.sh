@@ -12,7 +12,9 @@ set -euo pipefail
 _COMMON_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TC_ROOT="$(cd "${_COMMON_SCRIPT_DIR}/../.." && pwd)"
 ROOT="${DISCOSTIC_ROOT:-${DISCOSTIC_EXTENSION_ROOT:-$(cd "${TC_ROOT}/../.." && pwd)}}"
-LOCKFILE="${TC_ROOT}/.discostic_workspace.lock"
+# One lock for the shared DisCostiC tree. A per-demo lock lets two demos
+# rewrite config.cfg and the binary at the same time.
+LOCKFILE="${ROOT}/.discostic_workspace.lock"
 JOB_ID="${SLURM_JOB_ID:-local}"
 JOB_CFG="${TC_ROOT}/job_configs/job_${JOB_ID}.cfg"
 
@@ -27,6 +29,9 @@ cp "${TC_CONFIG_FILE}" "${JOB_CFG}"
 cp "${JOB_CFG}" config.cfg
 
 FILENAME=$(awk -F= '/^benchmark_kernel/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
+_ECM_STEM_FILE="${FILENAME}"
+_ECM_STEM_P1=$(awk -F= '/^part1/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
+_ECM_STEM_P2=$(awk -F= '/^part2/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
 PART1=$(awk -F= '/^part1/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
 PART2=$(awk -F= '/^part2/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
 
@@ -40,21 +45,58 @@ if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
     PART2="${PART2_STEM}"
 fi
 
-_restore_discostic_repo() {
-    git -C "${ROOT}" checkout -- config.cfg test/P2P.hpp 2>/dev/null || true
+_discostic_cleanup_ecm() {
+    local stem dir f base
+    for stem in "${_ECM_STEM_FILE:-}" "${_ECM_STEM_P1:-}" "${_ECM_STEM_P2:-}"; do
+        [ -n "${stem}" ] || continue
+        [ "${stem}" = "0" ] && continue
+        stem="$(basename "${stem}")"
+        for dir in "${ROOT}/nodelevel/configs" ${DISCOSTIC_ECM_SUBDIR:+"${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}"}; do
+            [ -d "${dir}" ] || continue
+            shopt -s nullglob
+            for f in "${dir}/${stem}"[0-9]*.cfg; do
+                base="$(basename "${f}")"
+                if [[ "${base}" =~ ^${stem}[0-9]+\.cfg$ ]]; then
+                    rm -f "${f}"
+                fi
+            done
+            shopt -u nullglob
+        done
+    done
     if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
         rm -rf "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}" 2>/dev/null || true
     fi
 }
-trap _restore_discostic_repo EXIT
+_restore_discostic_repo() {
+    local rc=$?
+    trap - EXIT INT TERM
+    git -C "${ROOT}" checkout -- config.cfg test/P2P.hpp 2>/dev/null || true
+    _discostic_cleanup_ecm
+    exit "${rc}"
+}
+trap _restore_discostic_repo EXIT INT TERM
 
+# KERNEL<digits>.cfg only. STREAM*.cfg also matched STREAM.cfg and STREAM_FILE.cfg.
+_rm_numbered_ecm() {
+    local dir="$1" stem="$2" f base
+    [ -n "${stem}" ] || return 0
+    [ -d "${dir}" ] || return 0
+    shopt -s nullglob
+    for f in "${dir}/${stem}"[0-9]*.cfg; do
+        base="$(basename "${f}")"
+        if [[ "${base}" =~ ^${stem}[0-9]+\.cfg$ ]]; then
+            rm -f "${f}"
+        fi
+    done
+    shopt -u nullglob
+}
 for stem in "${PART1}" "${PART2}"; do
     base="$(basename "${stem}")"
     dir="$(dirname "${stem}")"
     if [ "${dir}" = "." ]; then
-        rm -f "${ROOT}/nodelevel/configs/${base}"*.cfg 2>/dev/null || true
+        _rm_numbered_ecm "${ROOT}/nodelevel/configs" "${base}"
     else
-        rm -f "${ROOT}/nodelevel/configs/${dir}/${base}"*.cfg 2>/dev/null || true
+        _rm_numbered_ecm "${ROOT}/nodelevel/configs/${dir}" "${base}"
     fi
 done
 

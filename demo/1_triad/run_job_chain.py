@@ -58,14 +58,71 @@ STEPS: list[Step] = [
     # singlenode · 1 node · 36 tasks · 60G
     Step("S1 measured ICX socket", TC / "stage1-ecm-modeling/jobs/measured/icx.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
     Step("S2 measured ICX socket", TC / "stage2-single-timestep/jobs/measured/icx-socket.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
-    Step("S2 sim ICX socket", TC / "stage2-single-timestep/jobs/simulated/icx-socket-100.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
+    Step("S2 sim ICX socket", TC / "stage2-single-timestep/jobs/simulated/icx-socket-1.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
+    # ICX node fill: one domain at a time, plus points inside the first domain.
+    Step("S2 fill icx-fill-1-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-1-1.sh", nodes=1, ntasks=1, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-1-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-1-1.sh", nodes=1, ntasks=1, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-2-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-2-1.sh", nodes=1, ntasks=2, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-2-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-2-1.sh", nodes=1, ntasks=2, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-4-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-4-1.sh", nodes=1, ntasks=4, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-4-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-4-1.sh", nodes=1, ntasks=4, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-6-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-6-1.sh", nodes=1, ntasks=6, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-6-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-6-1.sh", nodes=1, ntasks=6, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-8-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-8-1.sh", nodes=1, ntasks=8, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-8-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-8-1.sh", nodes=1, ntasks=8, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-10-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-10-1.sh", nodes=1, ntasks=10, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-10-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-10-1.sh", nodes=1, ntasks=10, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-12-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-12-1.sh", nodes=1, ntasks=12, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-12-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-12-1.sh", nodes=1, ntasks=12, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-14-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-14-1.sh", nodes=1, ntasks=14, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-14-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-14-1.sh", nodes=1, ntasks=14, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-16-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-16-1.sh", nodes=1, ntasks=16, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-16-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-16-1.sh", nodes=1, ntasks=16, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-18-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-18-1.sh", nodes=1, ntasks=18, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-18-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-18-1.sh", nodes=1, ntasks=18, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-36-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-36-1.sh", nodes=1, ntasks=36, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-36-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-36-1.sh", nodes=1, ntasks=36, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-54-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-54-1.sh", nodes=1, ntasks=54, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-54-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-54-1.sh", nodes=1, ntasks=54, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-72-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-72-1.sh", nodes=1, ntasks=72, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-72-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-72-1.sh", nodes=1, ntasks=72, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-1-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-1-1.sh", nodes=1, ntasks=1, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-1-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-1-1.sh", nodes=1, ntasks=1, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-2-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-2-1.sh", nodes=1, ntasks=2, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-2-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-2-1.sh", nodes=1, ntasks=2, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-4-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-4-1.sh", nodes=1, ntasks=4, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-4-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-4-1.sh", nodes=1, ntasks=4, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-6-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-6-1.sh", nodes=1, ntasks=6, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-6-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-6-1.sh", nodes=1, ntasks=6, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-8-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-8-1.sh", nodes=1, ntasks=8, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-8-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-8-1.sh", nodes=1, ntasks=8, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-10-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-10-1.sh", nodes=1, ntasks=10, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-10-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-10-1.sh", nodes=1, ntasks=10, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-12-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-12-1.sh", nodes=1, ntasks=12, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-12-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-12-1.sh", nodes=1, ntasks=12, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-13-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-13-1.sh", nodes=1, ntasks=13, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-13-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-13-1.sh", nodes=1, ntasks=13, mem_gb=80, time_h=0.4),
+    Step("S2 fill spr-fill-26-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-26-1.sh", nodes=1, ntasks=26, mem_gb=80, time_h=0.5),
+    Step("S2 fill spr-fill-26-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-26-1.sh", nodes=1, ntasks=26, mem_gb=80, time_h=0.5),
+    Step("S2 fill spr-fill-39-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-39-1.sh", nodes=1, ntasks=39, mem_gb=80, time_h=0.5),
+    Step("S2 fill spr-fill-39-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-39-1.sh", nodes=1, ntasks=39, mem_gb=80, time_h=0.5),
+    Step("S2 fill spr-fill-52-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-52-1.sh", nodes=1, ntasks=52, mem_gb=80, time_h=0.5),
+    Step("S2 fill spr-fill-52-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-52-1.sh", nodes=1, ntasks=52, mem_gb=80, time_h=0.5),
+    Step("S2 fill spr-fill-65-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-65-1.sh", nodes=1, ntasks=65, mem_gb=80, time_h=0.5),
+    Step("S2 fill spr-fill-65-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-65-1.sh", nodes=1, ntasks=65, mem_gb=80, time_h=0.5),
+    Step("S2 fill spr-fill-78-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-78-1.sh", nodes=1, ntasks=78, mem_gb=80, time_h=0.5),
+    Step("S2 fill spr-fill-78-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-78-1.sh", nodes=1, ntasks=78, mem_gb=80, time_h=0.5),
+    Step("S2 fill spr-fill-91-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-91-1.sh", nodes=1, ntasks=91, mem_gb=80, time_h=0.5),
+    Step("S2 fill spr-fill-91-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-91-1.sh", nodes=1, ntasks=91, mem_gb=80, time_h=0.5),
+    Step("S2 fill spr-fill-104-1 measured", TC / "stage2-single-timestep/jobs/measured/spr-fill-104-1.sh", nodes=1, ntasks=104, mem_gb=80, time_h=0.5),
+    Step("S2 fill spr-fill-104-1 sim", TC / "stage2-single-timestep/jobs/simulated/spr-fill-104-1.sh", nodes=1, ntasks=104, mem_gb=80, time_h=0.5),
     Step("S3 sim ICX socket 100", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-100.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
     Step("S3 sim ICX socket 1000", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-1000.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
     Step("S3 sim ICX socket 10000", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-10000.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
     Step("S3 measured ICX socket", TC / "stage3-multi-timestep/jobs/measured/icx-socket.sh", nodes=1, ntasks=36, mem_gb=60, time_h=1.05),
     # spr1tb · 1 node · 52 tasks · 60G
     Step("S1 measured SPR socket", TC / "stage1-ecm-modeling/jobs/measured/spr.sh", nodes=1, ntasks=52, mem_gb=60, time_h=0.17),
-    Step("S2 sim SPR socket", TC / "stage2-single-timestep/jobs/simulated/spr-socket-100.sh", nodes=1, ntasks=52, mem_gb=60, time_h=0.17),
+    Step("S2 sim SPR socket", TC / "stage2-single-timestep/jobs/simulated/spr-socket-1.sh", nodes=1, ntasks=52, mem_gb=60, time_h=0.17),
     Step("S2 measured SPR", TC / "stage2-single-timestep/jobs/measured/spr.sh", nodes=1, ntasks=52, mem_gb=60, time_h=0.17),
     Step("S3 sim SPR socket 100", TC / "stage3-multi-timestep/jobs/simulated/spr-socket-100.sh", nodes=1, ntasks=52, mem_gb=60, time_h=0.17),
     Step("S3 sim SPR socket 1000", TC / "stage3-multi-timestep/jobs/simulated/spr-socket-1000.sh", nodes=1, ntasks=52, mem_gb=60, time_h=0.17),
@@ -74,7 +131,7 @@ STEPS: list[Step] = [
     # multinode · 36 nodes · 36 tasks · 10G
     Step("S1 measured ICX tpn1", TC / "stage1-ecm-modeling/jobs/measured/icx-tpn1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
     Step("S2 measured ICX tpn1", TC / "stage2-single-timestep/jobs/measured/icx-tpn1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
-    Step("S2 sim ICX tpn1", TC / "stage2-single-timestep/jobs/simulated/icx-tpn1-100.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.25),
+    Step("S2 sim ICX tpn1", TC / "stage2-single-timestep/jobs/simulated/icx-tpn1-1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.25),
     Step("S3 sim ICX tpn1 100", TC / "stage3-multi-timestep/jobs/simulated/icx-tpn1-100.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.25),
     Step("S3 sim ICX tpn1 1000", TC / "stage3-multi-timestep/jobs/simulated/icx-tpn1-1000.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.25),
     Step("S3 sim ICX tpn1 10000", TC / "stage3-multi-timestep/jobs/simulated/icx-tpn1-10000.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.25),
@@ -82,11 +139,11 @@ STEPS: list[Step] = [
 
     # --- O1 case study (stages 2 and 3, compiled with -O1) ---
     Step("S2-O1 measured ICX socket", TC / "stage2-single-timestep/jobs/measured-o1/icx-socket.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.17),
-    Step("S2-O1 sim ICX socket", TC / "stage2-single-timestep/jobs/simulated-o1/icx-socket-100.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.20),
-    Step("S2-O1 sim SPR socket", TC / "stage2-single-timestep/jobs/simulated-o1/spr-socket-100.sh", nodes=1, ntasks=52, mem_gb=60, time_h=0.30),
+    Step("S2-O1 sim ICX socket", TC / "stage2-single-timestep/jobs/simulated-o1/icx-socket-1.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.20),
+    Step("S2-O1 sim SPR socket", TC / "stage2-single-timestep/jobs/simulated-o1/spr-socket-1.sh", nodes=1, ntasks=52, mem_gb=60, time_h=0.30),
     Step("S2-O1 measured SPR", TC / "stage2-single-timestep/jobs/measured-o1/spr.sh", nodes=1, ntasks=52, mem_gb=60, time_h=0.17),
     Step("S2-O1 measured ICX tpn1", TC / "stage2-single-timestep/jobs/measured-o1/icx-tpn1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
-    Step("S2-O1 sim ICX tpn1", TC / "stage2-single-timestep/jobs/simulated-o1/icx-tpn1-100.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.25),
+    Step("S2-O1 sim ICX tpn1", TC / "stage2-single-timestep/jobs/simulated-o1/icx-tpn1-1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.25),
     Step("S3-O1 sim ICX socket 100", TC / "stage3-multi-timestep/jobs/simulated-o1/icx-socket-100.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.20),
     Step("S3-O1 sim ICX socket 1000", TC / "stage3-multi-timestep/jobs/simulated-o1/icx-socket-1000.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.20),
     Step("S3-O1 sim ICX socket 10000", TC / "stage3-multi-timestep/jobs/simulated-o1/icx-socket-10000.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.25),
@@ -274,13 +331,13 @@ VERIFY: dict[str, Callable[[], bool]] = {
         TC / "stage1-ecm-modeling/results/measured/stage1-measured.tsv", "icx-socket-100"
     ),
     "S2 measured ICX socket": lambda: _bench_out_ok(
-        TC / "stage2-single-timestep/results/measured/icx-socket-100.out", 100
+        TC / "stage2-single-timestep/results/measured/icx-socket-1.out", 20
     )
     and _tsv_has_config(
-        TC / "stage2-single-timestep/results/measured/stage2-measured-100.tsv", "icx-socket-100"
+        TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv", "icx-socket-1"
     ),
     "S2 sim ICX socket": lambda: _sim_ok(
-        TC / "stage2-single-timestep/results/simulated/icx-socket-100", "icx-socket-100",
+        TC / "stage2-single-timestep/results/simulated/icx-socket-1", "icx-socket-1",
         require_stf=True,
     ),
     "S3 sim ICX socket 100": lambda: _sim_ok(
@@ -300,14 +357,14 @@ VERIFY: dict[str, Callable[[], bool]] = {
         TC / "stage1-ecm-modeling/results/measured/spr-socket-100.out", 100
     ),
     "S2 sim SPR socket": lambda: _sim_ok(
-        TC / "stage2-single-timestep/results/simulated/spr-socket-100", "spr-socket-100",
+        TC / "stage2-single-timestep/results/simulated/spr-socket-1", "spr-socket-1",
         require_stf=True,
     ),
     "S2 measured SPR": lambda: _bench_out_ok(
-        TC / "stage2-single-timestep/results/measured/spr-socket-100.out", 100
+        TC / "stage2-single-timestep/results/measured/spr-socket-1.out", 20
     )
     and _tsv_has_config(
-        TC / "stage2-single-timestep/results/measured/stage2-measured-100.tsv", "spr-socket-100"
+        TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv", "spr-socket-1"
     ),
     "S3 sim SPR socket 100": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/spr-socket-100", "spr-socket-100",
@@ -326,13 +383,13 @@ VERIFY: dict[str, Callable[[], bool]] = {
         TC / "stage1-ecm-modeling/results/measured/icx-tpn1-100.out", 100
     ),
     "S2 measured ICX tpn1": lambda: _bench_out_ok(
-        TC / "stage2-single-timestep/results/measured/icx-tpn1-100.out", 100
+        TC / "stage2-single-timestep/results/measured/icx-tpn1-1.out", 20
     )
     and _tsv_has_config(
-        TC / "stage2-single-timestep/results/measured/stage2-measured-100.tsv", "icx-tpn1-100"
+        TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv", "icx-tpn1-1"
     ),
     "S2 sim ICX tpn1": lambda: _sim_ok(
-        TC / "stage2-single-timestep/results/simulated/icx-tpn1-100", "icx-tpn1-100",
+        TC / "stage2-single-timestep/results/simulated/icx-tpn1-1", "icx-tpn1-1",
         require_stf=True,
     ),
     "S3 sim ICX tpn1 100": lambda: _sim_ok(
@@ -349,33 +406,33 @@ VERIFY: dict[str, Callable[[], bool]] = {
     ),
     "S3 measured ICX tpn1": _verify_s3_measured_icx_tpn1,
     "S2-O1 measured ICX socket": lambda: _bench_out_ok(
-        TC / "stage2-single-timestep/results/measured-o1/icx-socket-100.out", 100
+        TC / "stage2-single-timestep/results/measured-o1/icx-socket-1.out", 20
     )
     and _tsv_has_config(
-        TC / "stage2-single-timestep/results/measured-o1/stage2-measured-100.tsv", "icx-socket-100"
+        TC / "stage2-single-timestep/results/measured-o1/stage2-measured-1.tsv", "icx-socket-1"
     ),
     "S2-O1 sim ICX socket": lambda: _sim_ok(
-        TC / "stage2-single-timestep/results/simulated-o1/icx-socket-100", "icx-socket-100-O1",
+        TC / "stage2-single-timestep/results/simulated-o1/icx-socket-1", "icx-socket-1-O1",
         require_stf=True,
     ),
     "S2-O1 sim SPR socket": lambda: _sim_ok(
-        TC / "stage2-single-timestep/results/simulated-o1/spr-socket-100", "spr-socket-100-O1",
+        TC / "stage2-single-timestep/results/simulated-o1/spr-socket-1", "spr-socket-1-O1",
         require_stf=True,
     ),
     "S2-O1 measured SPR": lambda: _bench_out_ok(
-        TC / "stage2-single-timestep/results/measured-o1/spr-socket-100.out", 100
+        TC / "stage2-single-timestep/results/measured-o1/spr-socket-1.out", 20
     )
     and _tsv_has_config(
-        TC / "stage2-single-timestep/results/measured-o1/stage2-measured-100.tsv", "spr-socket-100"
+        TC / "stage2-single-timestep/results/measured-o1/stage2-measured-1.tsv", "spr-socket-1"
     ),
     "S2-O1 measured ICX tpn1": lambda: _bench_out_ok(
-        TC / "stage2-single-timestep/results/measured-o1/icx-tpn1-100.out", 100
+        TC / "stage2-single-timestep/results/measured-o1/icx-tpn1-1.out", 20
     )
     and _tsv_has_config(
-        TC / "stage2-single-timestep/results/measured-o1/stage2-measured-100.tsv", "icx-tpn1-100"
+        TC / "stage2-single-timestep/results/measured-o1/stage2-measured-1.tsv", "icx-tpn1-1"
     ),
     "S2-O1 sim ICX tpn1": lambda: _sim_ok(
-        TC / "stage2-single-timestep/results/simulated-o1/icx-tpn1-100", "icx-tpn1-100-O1",
+        TC / "stage2-single-timestep/results/simulated-o1/icx-tpn1-1", "icx-tpn1-1-O1",
         require_stf=True,
     ),
     "S3-O1 sim ICX socket 100": lambda: _sim_ok(
@@ -483,7 +540,25 @@ VERIFY: dict[str, Callable[[], bool]] = {
 }
 
 
+def _verify_fill(label: str) -> bool:
+    """S2 fill icx-fill-<n>-1 measured|sim."""
+    parts = label.split()
+    if len(parts) != 4 or parts[0] != "S2" or parts[1] != "fill":
+        return False
+    name, kind = parts[2], parts[3]
+    stage = TC / "stage2-single-timestep"
+    if kind == "measured":
+        tsv = stage / "results/measured/stage2-measured-1.tsv"
+        out = stage / "results/measured" / f"{name}.out"
+        return _tsv_has_config(tsv, name) and out.is_file() and out.stat().st_size > 20
+    if kind == "sim":
+        return _sim_ok(stage / "results/simulated" / name, name)
+    return False
+
+
 def step_verified(step: Step) -> bool:
+    if step.label.startswith("S2 fill "):
+        return _verify_fill(step.label)
     check = VERIFY.get(step.label)
     return check() if check else False
 

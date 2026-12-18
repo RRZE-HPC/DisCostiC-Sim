@@ -201,7 +201,7 @@ def make_stage1() -> list[Path]:
     paths: list[Path] = []
 
     heat_cfg = resolve_ecm_cfg(
-        TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-100/HEAT_FILE_ecm.cfg",
+        TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-1/HEAT_FILE_ecm.cfg",
         TC_ROOT / "stage3-multi-timestep/results/simulated/icx-socket-100/HEAT_FILE_ecm.cfg",
         REPO_ROOT / "nodelevel/configs/HEAT_FILE.cfg",
     )
@@ -398,11 +398,11 @@ def annotate_line_errors(ax, xs, meas_y, sim_y, pen_y=None):
 
 
 S2_PANEL_TITLE = {
-    "icx-tpn1-100": "(a) ICX, task_per_node=1\n(36 ranks × 36 nodes)",
-    "icx-socket-100": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
+    "icx-tpn1-1": "(a) ICX, task_per_node=1\n(36 ranks, 1 per node on 36 nodes)",
+    "icx-socket-1": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
 }
 S3_PANEL_TITLE = {
-    "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks)",
+    "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks, 1 per node on 36 nodes)",
     "icx-socket": "(b) ICX, task_per_node=36 (full socket)",
 }
 
@@ -544,7 +544,7 @@ def s3_legend_handles(include_penalty: bool = False):
 def finish_s2_combined(fig) -> None:
     fig.subplots_adjust(top=0.76, left=0.07, right=0.99, bottom=0.16, wspace=0.34)
     fig.suptitle("Stage 2: Single-Timestep Validation — HEAT Jacobi 2D (-O3)", fontsize=12, y=0.985)
-    fig.text(0.5, 0.925, r"100 iterations · ICX", ha="center", fontsize=10)
+    fig.text(0.5, 0.925, dmetrics.stage2_subtitle("ICX"), ha="center", fontsize=10)
     fig.legend(
         handles=[
             mpatches.Patch(color=C_SIM, label=LEGEND_SIM),
@@ -580,7 +580,7 @@ def emit_metric_set(
     specs = [
         ("wall", "Wall time [s]", lambda m, s: m if s is None else s, True),
         ("mlup", "Performance [MLUP/s]", lambda m, s: m["mlup_s"] if s is None else _heat_rates(m, s)["mlup_s"], False),
-        ("gf", "Performance [GF/s]", lambda m, s: m["gf_s"] if s is None else _heat_rates(m, s)["gf_s"], False),
+        ("gf", "Performance [GFlop/s]", lambda m, s: m["gf_s"] if s is None else _heat_rates(m, s)["gf_s"], False),
         ("gb", "Bandwidth [GB/s]", lambda m, s: m["gb_s"] if s is None else _heat_rates(m, s)["gb_s"], False),
     ]
     has_pen = include_penalty and any(p is not None for p in pen)
@@ -632,12 +632,12 @@ def make_stage2() -> list[Path]:
     apply_thesis_style()
     fig_dir = TC_ROOT / "stage2-single-timestep/figures"
     fig_pen = TC_ROOT / "stage2-single-timestep/figures-penalty"
-    meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-100.tsv")
-    configs = ["icx-tpn1-100", "icx-socket-100"]
+    meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv")
+    configs = ["icx-tpn1-1", "icx-socket-1"]
     specs = [
-        ("wall", "Wall time [s]", True),
+        ("wall", dmetrics.STAGE2_WALL_YLABEL, True),
         ("mlup", "Performance [MLUP/s]", False),
-        ("gf", "Performance [GF/s]", False),
+        ("gf", "Performance [GFlop/s]", False),
         ("gb", "Bandwidth [GB/s]", False),
     ]
     rows = []
@@ -684,7 +684,11 @@ def make_stage2() -> list[Path]:
             if include_penalty:
                 fig.subplots_adjust(top=0.76, left=0.07, right=0.99, bottom=0.16, wspace=0.34)
                 fig.suptitle("Stage 2: Single-Timestep Validation — HEAT Jacobi 2D (-O3)", fontsize=12, y=0.985)
-                fig.text(0.5, 0.925, r"100 iterations · ICX · with penalty", ha="center", fontsize=10)
+                fig.text(
+                    0.5, 0.925,
+                    dmetrics.stage2_subtitle("ICX", "with penalty"),
+                    ha="center", fontsize=10,
+                )
                 fig.legend(
                     handles=[
                         mpatches.Patch(color=C_SIM, label=LEGEND_SIM),
@@ -708,7 +712,7 @@ def make_stage2() -> list[Path]:
                 sim_v, meas_v = values(m, s, is_wall=is_wall, key=key)
                 err = dmetrics.signed_error_pct(sim_v, meas_v)
                 extra = f"wall  sim {s:.2f}s / meas {m['wall_s']:.2f}s"
-                stem = cfg.replace("-100", "")
+                stem = cfg.removesuffix("-1")
                 if include_penalty:
                     pen_v = None if p is None else (p if is_wall else values(m, p, is_wall=is_wall, key=key)[0])
                     err_p = None if pen_v is None else dmetrics.signed_error_pct(pen_v, meas_v)
@@ -727,6 +731,57 @@ def make_stage2() -> list[Path]:
     if pen_csv:
         write_metric_csv(fig_pen / "stage2_data.csv", pen_csv, CSV_HEADER)
         paths.append(fig_pen / "stage2_data.csv")
+    paths.extend(make_nodefill())
+    return paths
+
+
+def make_nodefill() -> list[Path]:
+    apply_thesis_style()
+    fig_dir = TC_ROOT / "stage2-single-timestep/figures"
+    meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv")
+    sim_root = TC_ROOT / "stage2-single-timestep/results/simulated"
+    paths: list[Path] = []
+    pts = []
+    for cfg, row in meas.items():
+        if not (cfg.startswith("icx-fill-") and cfg.endswith("-1")):
+            continue
+        n = int(cfg[len("icx-fill-"):-2])
+        sim_s = sim_wall(sim_root / cfg)
+        if sim_s is None:
+            print(f"  skip nodefill {cfg}: missing simulation")
+            continue
+        pts.append((n, row, sim_s, cfg))
+    pts.sort()
+    if not pts:
+        return paths
+    def rates(row, wall):
+        return dmetrics.heat_from_tsv_row(row["raw"], wall)
+    series = {
+        "wall": (dmetrics.STAGE2_WALL_YLABEL, [p[1]["wall_s"] for p in pts], [p[2] for p in pts]),
+        "gf": ("Performance [GFlop/s]", [rates(p[1], p[1]["wall_s"])["gf_s"] for p in pts], [rates(p[1], p[2])["gf_s"] for p in pts]),
+        "gb": ("Bandwidth [GB/s]", [rates(p[1], p[1]["wall_s"])["gb_s"] for p in pts], [rates(p[1], p[2])["gb_s"] for p in pts]),
+    }
+    xs = [p[0] for p in pts]
+    for key, (ylabel, ym, ys) in series.items():
+        fig, ax = plt.subplots(figsize=(7.2, 4.4))
+        ax.plot(xs, ym, "s-", color=C_MEAS, lw=1.8, label="Measured")
+        ax.plot(xs, ys, "o-", color=C_SIM, lw=1.8, label="Simulated")
+        ax.set_xlabel("Cores on the node")
+        ax.set_ylabel(ylabel)
+        ax.set_title(f"Stage 2 node fill · ICX · {ylabel}")
+        ax.legend(fontsize=8)
+        ax.grid(True, alpha=0.3)
+        fig.tight_layout()
+        out = fig_dir / f"stage2-nodefill-icx-{key}.png"
+        save_figure(fig, out)
+        paths.append(out)
+    csv_rows = []
+    for n, row, sim_s, cfg in pts:
+        mr, sr = rates(row, row["wall_s"]), rates(row, sim_s)
+        csv_rows.append([cfg, n, f"{row['wall_s']:.6f}", f"{sim_s:.6f}", f"{dmetrics.signed_error_pct(sim_s, row['wall_s']):.4f}", f"{mr['gf_s']:.4f}", f"{sr['gf_s']:.4f}"])
+    csv_path = fig_dir / "stage2-nodefill-icx.csv"
+    write_metric_csv(csv_path, csv_rows, ["config", "cores", "meas_wall_s", "sim_wall_s", "wall_err_pct", "meas_gflops", "sim_gflops"])
+    paths.append(csv_path)
     return paths
 
 
@@ -772,7 +827,7 @@ def make_stage3() -> list[Path]:
     metric_map = [
         ("wall", "Wall time [s]", "meas_w", "sim_w", "pen_w", "s"),
         ("mlup", "Performance [MLUP/s]", "meas_m", "sim_m", "pen_m", ""),
-        ("gf", "Performance [GF/s]", "meas_g", "sim_g", "pen_g", ""),
+        ("gf", "Performance [GFlop/s]", "meas_g", "sim_g", "pen_g", ""),
         ("gb", "Bandwidth [GB/s]", "meas_b", "sim_b", "pen_b", ""),
     ]
     usable = [p for p, _ in platforms if pack[p]["meas_w"]]
@@ -1004,7 +1059,7 @@ def make_stage5() -> list[Path]:
     metric_specs = [
         ("wall", "Wall time [s]", "meas_w", "sim_w", "pen_w"),
         ("mlup", "Performance [MLUP/s]", "meas_m", "sim_m", "pen_m"),
-        ("gf", "Performance [GF/s]", "meas_g", "sim_g", "pen_g"),
+        ("gf", "Performance [GFlop/s]", "meas_g", "sim_g", "pen_g"),
         ("gb", "Bandwidth [GB/s]", "meas_b", "sim_b", "pen_b"),
         ("efficiency", "Efficiency", "meas_e", "sim_e", "pen_e"),
     ]

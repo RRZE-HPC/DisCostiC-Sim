@@ -12,7 +12,9 @@ set -euo pipefail
 _COMMON_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TC_ROOT="$(cd "${_COMMON_SCRIPT_DIR}/../.." && pwd)"
 ROOT="${DISCOSTIC_ROOT:-${DISCOSTIC_EXTENSION_ROOT:-$(cd "${TC_ROOT}/../.." && pwd)}}"
-LOCKFILE="${TC_ROOT}/.discostic_workspace.lock"
+# One lock for the shared DisCostiC tree. A per-demo lock lets two demos
+# rewrite config.cfg and the binary at the same time.
+LOCKFILE="${ROOT}/.discostic_workspace.lock"
 JOB_ID="${SLURM_JOB_ID:-local}"
 JOB_CFG="${TC_ROOT}/job_configs/job_${JOB_ID}.cfg"
 
@@ -97,9 +99,23 @@ _install_kerncraft_scratch() {
 trap _on_exit EXIT
 _install_kerncraft_scratch
 
-rm -f "${ROOT}/nodelevel/configs/${FILENAME}"*.cfg 2>/dev/null || true
+# KERNEL<digits>.cfg only. STREAM_COLLECTIVE*.cfg also matched the hand file.
+_rm_numbered_ecm() {
+    local dir="$1" stem="$2" f base
+    [ -n "${stem}" ] || return 0
+    [ -d "${dir}" ] || return 0
+    shopt -s nullglob
+    for f in "${dir}/${stem}"[0-9]*.cfg; do
+        base="$(basename "${f}")"
+        if [[ "${base}" =~ ^${stem}[0-9]+\.cfg$ ]]; then
+            rm -f "${f}"
+        fi
+    done
+    shopt -u nullglob
+}
+_rm_numbered_ecm "${ROOT}/nodelevel/configs" "${FILENAME}"
 if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
-    rm -f "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}/${FILENAME}"*.cfg 2>/dev/null || true
+    _rm_numbered_ecm "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}" "${FILENAME}"
 fi
 BASE_ECM_CFG="${ROOT}/nodelevel/configs/${FILENAME}.cfg"
 if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
@@ -205,7 +221,10 @@ cat "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR:-}${DISCOSTIC_ECM_SUBDIR:+
     || echo "[POST-PASS1] Rank 0 cfg missing"
 
 if [ "${PART2}" != "0" ]; then
-    rm -f "${ROOT}/nodelevel/configs/${FILENAME}"*.cfg 2>/dev/null || true
+    _rm_numbered_ecm "${ROOT}/nodelevel/configs" "${FILENAME}"
+    if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
+        _rm_numbered_ecm "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}" "${FILENAME}"
+    fi
     # Re-copy per-rank files for pass2 (discostic will try to overwrite them from its
     # internal Kerncraft call, but if that fails the pre-generated files remain valid).
     if [ -f "${BASE_ECM_CFG}" ]; then

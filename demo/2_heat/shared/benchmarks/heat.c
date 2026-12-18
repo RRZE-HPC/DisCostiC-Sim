@@ -481,6 +481,23 @@ relax(struct domain_t *domain, int src_grid_idx, int dst_grid_idx)
  * The active_grid and iterations_performed member of @p domain will be updated
  * upon return.
  */
+#define HEAT_WARMUP 10
+
+static int cmp_double(const void *a, const void *b)
+{
+    double da = *(const double *)a;
+    double db = *(const double *)b;
+    return (da > db) - (da < db);
+}
+
+static double median_of(double *v, int n)
+{
+    qsort(v, (size_t)n, sizeof(double), cmp_double);
+    if (n % 2)
+        return v[n / 2];
+    return 0.5 * (v[n / 2 - 1] + v[n / 2]);
+}
+
 static double
 iterate(struct domain_t *domain)
 {
@@ -501,30 +518,95 @@ iterate(struct domain_t *domain)
         idle_mult = atoi(env_mult);
     }
 
+    /* HEAT_PER_ITER=1 prints one slowest-rank time per iteration.
+       Unset (every existing job) keeps this loop and the wall_seconds line. */
+    const char *per_iter_env = getenv("HEAT_PER_ITER");
+    int per_iter = per_iter_env && strcmp(per_iter_env, "1") == 0;
+
+    if (per_iter)
+    {
+        int w;
+        for (w = 0; w < HEAT_WARMUP; ++w)
+        {
+            exchange(domain, src_grid_idx);
+            relax(domain, src_grid_idx, dst_grid_idx);
+            int tmp = src_grid_idx;
+            src_grid_idx = dst_grid_idx;
+            dst_grid_idx = tmp;
+        }
+    }
+
     double t = MPI_Wtime();
 
-    for (int iter = 0; iter < n_iterations; ++iter)
+    if (!per_iter)
     {
-        exchange(domain, src_grid_idx);
-        relax(domain, src_grid_idx, dst_grid_idx);
-
-        int tmp = src_grid_idx;
-        src_grid_idx = dst_grid_idx;
-        dst_grid_idx = tmp;
-
-        /* Match DisCostiC idlewave: 25 extra COMP on which_rank at at_timestep. */
-        if (idle_mult > 0 && rank == idle_rank && iter == idle_step)
+        for (int iter = 0; iter < n_iterations; ++iter)
         {
-            for (int extra = 0; extra < idle_mult; ++extra)
+            exchange(domain, src_grid_idx);
+            relax(domain, src_grid_idx, dst_grid_idx);
+
+            int tmp = src_grid_idx;
+            src_grid_idx = dst_grid_idx;
+            dst_grid_idx = tmp;
+
+            /* Match DisCostiC idlewave: 25 extra COMP on which_rank at at_timestep. */
+            if (idle_mult > 0 && rank == idle_rank && iter == idle_step)
             {
-                relax(domain, src_grid_idx, dst_grid_idx);
-                tmp = src_grid_idx;
-                src_grid_idx = dst_grid_idx;
-                dst_grid_idx = tmp;
+                for (int extra = 0; extra < idle_mult; ++extra)
+                {
+                    relax(domain, src_grid_idx, dst_grid_idx);
+                    tmp = src_grid_idx;
+                    src_grid_idx = dst_grid_idx;
+                    dst_grid_idx = tmp;
+                }
+            }
+
+            ++domain->iterations_performed;
+        }
+    }
+    else
+    {
+        int nprocs = domain->comm_size;
+        double *all = NULL;
+        if (rank == 0)
+            all = (double *)malloc((size_t)nprocs * sizeof(double));
+        for (int iter = 0; iter < n_iterations; ++iter)
+        {
+            MPI_Barrier(MPI_COMM_WORLD);
+            double t_iter = MPI_Wtime();
+            exchange(domain, src_grid_idx);
+            relax(domain, src_grid_idx, dst_grid_idx);
+
+            int tmp = src_grid_idx;
+            src_grid_idx = dst_grid_idx;
+            dst_grid_idx = tmp;
+
+            if (idle_mult > 0 && rank == idle_rank && iter == idle_step)
+            {
+                for (int extra = 0; extra < idle_mult; ++extra)
+                {
+                    relax(domain, src_grid_idx, dst_grid_idx);
+                    tmp = src_grid_idx;
+                    src_grid_idx = dst_grid_idx;
+                    dst_grid_idx = tmp;
+                }
+            }
+
+            ++domain->iterations_performed;
+            t_iter = MPI_Wtime() - t_iter;
+            MPI_Gather(&t_iter, 1, MPI_DOUBLE, all, 1, MPI_DOUBLE, 0, MPI_COMM_WORLD);
+            if (rank == 0)
+            {
+                double tmax = all[0];
+                int i;
+                for (i = 1; i < nprocs; ++i)
+                    if (all[i] > tmax)
+                        tmax = all[i];
+                printf("iter_max_seconds=%d %.6f\n", iter, tmax);
+                printf("iter_median_seconds=%d %.6f\n", iter, median_of(all, nprocs));
             }
         }
-
-        ++domain->iterations_performed;
+        free(all);
     }
 
     t = MPI_Wtime() - t;

@@ -12,6 +12,10 @@ fi
 # Build srun options for dense socket jobs (e.g. SPR 104 ranks/node).
 discostic_srun_opts() {
     DISCOSTIC_SRUN_OPTS=()
+    # Caller places ranks itself (extra coordinator rank on a full allocation).
+    if [ -n "${DISCOSTIC_SRUN_PLAIN:-}" ]; then
+        return 0
+    fi
     if [ "${SLURM_JOB_NUM_NODES:-1}" -le 1 ]; then
         return 0
     fi

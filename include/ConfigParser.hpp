@@ -120,7 +120,7 @@ namespace UserInterface {
              */
 	    	ConfigParser(const std::string &fileName)
             {
-                
+                this->fileName = fileName;
                 std::ifstream file;				
                 fileopen(file,fileName);
                 
@@ -148,6 +148,10 @@ namespace UserInterface {
             bool getKey(const std::string &key) const
             {
                 return data.find(key) != data.end();
+            }
+            const std::string &getFileName() const
+            {
+                return fileName;
             }
             /**
              *\brief a function that retrieves the value of a specific key

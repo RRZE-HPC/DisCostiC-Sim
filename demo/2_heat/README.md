@@ -12,12 +12,12 @@ Suite overview: [`../README.md`](../README.md).
 | Stage | What it checks | Platforms |
 |------:|----------------|-----------|
 | 1 | ECM model and measured wall | ICX socket · ICX tpn=1 |
-| 2 | One timestep (100 iterations) | ICX socket · ICX tpn=1 |
+| 2 | One timestep, 10 untimed warm-up steps plus 20 scored steps (slowest-rank mean) | ICX socket · ICX tpn=1 · node fill |
 | 3 | Cost versus iteration count | 100 / 1 000 / 10 000 iterations, socket and tpn=1 |
 | 4 | Idle-wave delay | ICX, 1 node × 72 ranks (trace in Intel Trace Analyzer) |
 | 5 | Strong and weak scaling | 1 / 2 / 4 / 8 / 16 / 32 nodes × 72 ranks |
 
-An optional stage-2 full-node test (1 node × 72 ranks) is kept under `jobs/measured/icx-onenode.sh` and `jobs/simulated/icx-onenode-100.sh`. It is not in `run_job_chain.py` and is not plotted.
+Stage 2 also fills one ICX node at 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 36, 54 and 72 cores, with the socket grid held fixed. Figures: `stage2-single-timestep/figures/stage2-nodefill-icx-{wall,gf,gb}.png` and `stage2-nodefill-icx.csv`.
 
 ### Grid
 
@@ -29,7 +29,7 @@ An optional stage-2 full-node test (1 node × 72 ranks) is kept under `jobs/meas
 | Stage 5 strong | same `(dim_x, dim_y)` | More ranks, fewer local rows |
 | Stage 5 weak | `dim_y` grows with nodes | Local rows stay constant; `dim_x` stays fixed |
 
-DisCostiC sets `number_of_processes = ntasks - 1` (socket 35, full node 71, and 575 / 1151 / 2303 at 8 / 16 / 32 nodes).
+Stage 2 sets `number_of_processes` to the measured rank count. The simulation launches one extra coordinator rank on that allocation. Stages 3–5 still set `number_of_processes = measured ranks − 1` (socket 35, full node 71, and 575 / 1151 / 2303 at 8 / 16 / 32 nodes).
 
 ## Layout
 
@@ -109,14 +109,14 @@ A negative penalty means the base simulation was slower than the measurement. Ch
 
 `generate_figures.py` reads the files below. Each metric is its own PNG.
 
-Stage 1 ECM terms come from `stage2-single-timestep/results/simulated/icx-socket-100/HEAT_FILE_ecm.cfg`, then the stage-3 copy of that file, then `nodelevel/configs/HEAT_FILE.cfg`. A built-in fallback is used only if none of those files exist. `T_ECM = max(T_comp, data path)`.
+Stage 1 ECM terms come from `stage2-single-timestep/results/simulated/icx-socket-1/HEAT_FILE_ecm.cfg`, then the stage-3 copy of that file, then `nodelevel/configs/HEAT_FILE.cfg`. A built-in fallback is used only if none of those files exist. `T_ECM = max(T_comp, data path)`.
 
 `figures/` is measured versus the base simulation. `figures-penalty/` adds the penalty simulation on calibrated cases and omits it otherwise. Stage 2 draws one panel per platform (simulation, measurement, and an error box). Stage 3 draws wall or rate lines with `|% error|` on a second axis. Stage 5 annotates that error on the lines. Y-axes start at 0 except efficiency. Stage 4 has no Gantt chart; open the STF files in Intel Trace Analyzer.
 
 | Output | Measured | Simulated |
 |--------|----------|-----------|
 | `stage1-ecm-modeling/figures/stage1-ecm-breakdown.png`, `stage1-measured-wall.png`, `stage1_ecm_data.csv` | `results/measured/stage1-measured.tsv` | ECM file order above |
-| `stage2-single-timestep/figures/stage2-{wall,mlup,gf,gb}.png`, `stage2_data.csv` | `results/measured/stage2-measured-100.tsv` | `results/simulated/<cfg>/slurm-discostic-pass2.out` |
+| `stage2-single-timestep/figures/stage2-{wall,mlup,gf,gb}.png`, `stage2_data.csv` | `results/measured/stage2-measured-1.tsv` | `results/simulated/<cfg>/slurm-discostic-pass2.out` |
 | `stage2-single-timestep/figures-penalty/stage2-{wall,mlup,gf,gb}.png`, `stage2_data.csv` | same TSV | base pass-2, plus `results/simulated-penalty/<cfg>/` when present |
 | `stage3-multi-timestep/figures/stage3-{wall,mlup,gf,gb}.png`, `stage3_data.csv` | `results/measured/stage3-measured.tsv` | `results/simulated/<cfg>/` |
 | `stage3-multi-timestep/figures-penalty/stage3-{wall,mlup,gf,gb}.png`, `stage3_data.csv` | same TSV | base pass-2 plus `results/simulated-penalty/` |
