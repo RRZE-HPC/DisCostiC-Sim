@@ -1,0 +1,69 @@
+### Starting TaskPrologue of job 4633203 on f0709 at Thu Dec 17 16:01:04 CET 2026
+#   SLURM_JOB_NODELIST=f0709
+#   SLURM_JOB_NUM_NODES=1
+#   SLURM_NTASKS=16
+#   SLURM_NPROCS=16
+#   SLURM_TASKS_PER_NODE=16
+#   SLURM_JOB_CPUS_PER_NODE=72
+#   SLURM_EXPORT_ENV=NONE
+No cgroup found
+### Finished TaskPrologue
+make: Entering directory '/home/woody/ihpc/ihpc166h/DisCostiC-Sim-demo-fixes/build'
+make[1]: Entering directory '/home/woody/ihpc/ihpc166h/DisCostiC-Sim-demo-fixes/build'
+make[2]: Entering directory '/home/woody/ihpc/ihpc166h/DisCostiC-Sim-demo-fixes/build'
+make[3]: Entering directory '/home/woody/ihpc/ihpc166h/DisCostiC-Sim-demo-fixes/build'
+make[3]: Leaving directory '/home/woody/ihpc/ihpc166h/DisCostiC-Sim-demo-fixes/build'
+make[3]: Entering directory '/home/woody/ihpc/ihpc166h/DisCostiC-Sim-demo-fixes/build'
+[ 33%] Building CXX object CMakeFiles/discostic.dir/src/DisCosTiC.cpp.o
+[ 66%] Linking CXX executable /home/woody/ihpc/ihpc166h/DisCostiC-Sim-demo-fixes/discostic
+make[3]: Leaving directory '/home/woody/ihpc/ihpc166h/DisCostiC-Sim-demo-fixes/build'
+[100%] Built target discostic
+make[2]: Leaving directory '/home/woody/ihpc/ihpc166h/DisCostiC-Sim-demo-fixes/build'
+make[1]: Leaving directory '/home/woody/ihpc/ihpc166h/DisCostiC-Sim-demo-fixes/build'
+make: Leaving directory '/home/woody/ihpc/ihpc166h/DisCostiC-Sim-demo-fixes/build'
+[ECM pre-gen] Installed LBL DIVIDE -> /home/woody/ihpc/ihpc166h/DisCostiC-Sim-demo-fixes/nodelevel/configs/job_4633203/DIVIDE.cfg
+
+#ECM - Primary 
+T_OL = 0.8888
+T_nOL = 0.0
+T_L1L2 = 0.0
+T_L2L3 = 0.0
+T_L3Mem = 0.0
+T_ECM = 0.8888
+Scaling_cores = inf
+
+[ECM pre-gen] Installed LBL STREAM -> /home/woody/ihpc/ihpc166h/DisCostiC-Sim-demo-fixes/nodelevel/configs/job_4633203/STREAM.cfg
+
+#ECM - Primary 
+T_OL = 1.3
+T_nOL = 1.0
+T_L1L2 = 4.0
+T_L2L3 = 12.0
+T_L3Mem = 5.5
+T_ECM = 22.5
+Scaling_cores = 7
+T_1ECM = 22.5
+T_36ECM = 2.8
+
+
+
+----------------------------------------------------------------
+COMPUTATIONAL PERFORMANCE MODEL (Chip+Kernel):
+----------
+--- offset 5MB ---
+IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTED! : 80
+YET NOT IMPLEMENTE
