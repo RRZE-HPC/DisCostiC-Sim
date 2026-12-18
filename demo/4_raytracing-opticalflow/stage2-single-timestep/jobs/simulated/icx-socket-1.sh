@@ -1,9 +1,9 @@
 #!/bin/bash -l
 #    \Copyright © 2026 HPC, FAU Erlangen-Nuremberg. All rights reserved.
 #
-# Purpose: SLURM job: DisCostiC simulation (OF_s2_icx_socket_100).
+# Purpose: SLURM job: DisCostiC simulation (OF_s2_icx_socket_1).
 
-#SBATCH --job-name=OF_s2_icx_socket_100
+#SBATCH --job-name=OF_s2_icx_socket_1
 #SBATCH --output=stage2-single-timestep/results/simulated/icx-socket-1/slurm.out
 #SBATCH --error=stage2-single-timestep/results/simulated/icx-socket-1/slurm.err
 #SBATCH --partition=singlenode

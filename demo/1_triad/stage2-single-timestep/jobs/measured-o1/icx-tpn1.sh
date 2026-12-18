@@ -30,10 +30,10 @@ FRAG="${OUT}/tsv_fragments/job_${SLURM_JOB_ID}.tsv"
 # bandwidth, matching the single-core ECM used for tpn=1.
 srun --cpu-freq=2400000-2400000:performance -N 36 -n 36 --ntasks-per-node=1 \
     --cpu-bind=map_cpu:0 \
-    ./mpi_stream_bench_comm_O1 1000000000 21 | tee "${OUT}/icx-tpn1-1.out"
-read -r med mn mx nrep < <(measured_parse_iter_max "${OUT}/icx-tpn1-1.out")
+    ./mpi_stream_bench_comm_O1 1000000000 20 | tee "${OUT}/icx-tpn1-1.out"
+read -r wall med mn mx nrep rmed < <(measured_parse_iter_max "${OUT}/icx-tpn1-1.out")
 chk=$(grep '^wall_seconds=' "${OUT}/icx-tpn1-1.out" | tail -1 | sed -n 's/.*check=\([^ ]*\).*/\1/p')
-read -r bw gflops < <(python3 -c "n=1000000000; w=float('${med}'); print(f'{4*8*n/w/1e9:.3f} {2*n/w/1e9:.6f}')")
-TSV_HEADER=$'config\tN_total\tntimes\tnprocs\twall_seconds\tbw_gb_s\tgflops\tcheck\twall_min\twall_max\tn_repeats'
-echo -e "icx-tpn1-1\t1000000000\t1\t36\t${med}\t${bw}\t${gflops}\t${chk}\t${mn}\t${mx}\t${nrep}" > "${FRAG}"
+read -r bw gflops < <(python3 -c "n=1000000000; w=float('${wall}'); print(f'{4*8*n/w/1e9:.3f} {2*n/w/1e9:.6f}')")
+TSV_HEADER=$'config\tN_total\tntimes\tnprocs\twall_seconds\tbw_gb_s\tgflops\tcheck\twall_min\twall_max\tn_repeats\twall_rank_median\twall_step_max_median'
+echo -e "icx-tpn1-1\t1000000000\t1\t36\t${wall}\t${bw}\t${gflops}\t${chk}\t${mn}\t${mx}\t${nrep}\t${rmed}\t${med}" > "${FRAG}"
 measured_tsv_append "${TSV}" "${FRAG}"

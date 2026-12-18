@@ -31,10 +31,10 @@ FRAG="${OUT}/tsv_fragments/job_${SLURM_JOB_ID}.tsv"
 # Slurm map_cpu requires a comma list (ranges like 0-51 are rejected).
 srun --cpu-freq=2000000-2000000:performance \
     --cpu-bind=map_cpu:$(seq -s, 0 51) -n 52 \
-    ./mpi_stream_bench_comm 1073741824 21 | tee "${OUT}/spr-socket-1.out"
-read -r med mn mx nrep < <(measured_parse_iter_max "${OUT}/spr-socket-1.out")
+    ./mpi_stream_bench_comm 1073741824 20 | tee "${OUT}/spr-socket-1.out"
+read -r wall med mn mx nrep rmed < <(measured_parse_iter_max "${OUT}/spr-socket-1.out")
 chk=$(grep '^wall_seconds=' "${OUT}/spr-socket-1.out" | tail -1 | sed -n 's/.*check=\([^ ]*\).*/\1/p')
-read -r bw gflops < <(python3 -c "n=1073741824; w=float('${med}'); print(f'{4*8*n/w/1e9:.3f} {2*n/w/1e9:.6f}')")
-TSV_HEADER=$'config\tN_total\tntimes\tnprocs\twall_seconds\tbw_gb_s\tgflops\tcheck\twall_min\twall_max\tn_repeats'
-echo -e "spr-socket-1\t1073741824\t1\t52\t${med}\t${bw}\t${gflops}\t${chk}\t${mn}\t${mx}\t${nrep}" > "${FRAG}"
+read -r bw gflops < <(python3 -c "n=1073741824; w=float('${wall}'); print(f'{4*8*n/w/1e9:.3f} {2*n/w/1e9:.6f}')")
+TSV_HEADER=$'config\tN_total\tntimes\tnprocs\twall_seconds\tbw_gb_s\tgflops\tcheck\twall_min\twall_max\tn_repeats\twall_rank_median\twall_step_max_median'
+echo -e "spr-socket-1\t1073741824\t1\t52\t${wall}\t${bw}\t${gflops}\t${chk}\t${mn}\t${mx}\t${nrep}\t${rmed}\t${med}" > "${FRAG}"
 measured_tsv_append "${TSV}" "${FRAG}"

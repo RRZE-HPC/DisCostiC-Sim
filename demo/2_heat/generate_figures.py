@@ -684,7 +684,7 @@ def make_stage2() -> list[Path]:
             if include_penalty:
                 fig.subplots_adjust(top=0.76, left=0.07, right=0.99, bottom=0.16, wspace=0.34)
                 fig.suptitle("Stage 2: Single-Timestep Validation — HEAT Jacobi 2D (-O3)", fontsize=12, y=0.985)
-                fig.text(0.5, 0.925, r"100 iterations · ICX · with penalty", ha="center", fontsize=10)
+                fig.text(0.5, 0.925, r"one timestep · ICX · with penalty", ha="center", fontsize=10)
                 fig.legend(
                     handles=[
                         mpatches.Patch(color=C_SIM, label=LEGEND_SIM),
@@ -727,6 +727,57 @@ def make_stage2() -> list[Path]:
     if pen_csv:
         write_metric_csv(fig_pen / "stage2_data.csv", pen_csv, CSV_HEADER)
         paths.append(fig_pen / "stage2_data.csv")
+    paths.extend(make_nodefill())
+    return paths
+
+
+def make_nodefill() -> list[Path]:
+    apply_thesis_style()
+    fig_dir = TC_ROOT / "stage2-single-timestep/figures"
+    meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv")
+    sim_root = TC_ROOT / "stage2-single-timestep/results/simulated"
+    paths: list[Path] = []
+    pts = []
+    for cfg, row in meas.items():
+        if not (cfg.startswith("icx-fill-") and cfg.endswith("-1")):
+            continue
+        n = int(cfg[len("icx-fill-"):-2])
+        sim_s = sim_wall(sim_root / cfg)
+        if sim_s is None:
+            print(f"  skip nodefill {cfg}: missing simulation")
+            continue
+        pts.append((n, row, sim_s, cfg))
+    pts.sort()
+    if not pts:
+        return paths
+    def rates(row, wall):
+        return dmetrics.heat_from_tsv_row(row["raw"], wall)
+    series = {
+        "wall": ("Wall time [s]", [p[1]["wall_s"] for p in pts], [p[2] for p in pts]),
+        "gf": ("Performance [GFlop/s]", [rates(p[1], p[1]["wall_s"])["gf_s"] for p in pts], [rates(p[1], p[2])["gf_s"] for p in pts]),
+        "gb": ("Bandwidth [GB/s]", [rates(p[1], p[1]["wall_s"])["gb_s"] for p in pts], [rates(p[1], p[2])["gb_s"] for p in pts]),
+    }
+    xs = [p[0] for p in pts]
+    for key, (ylabel, ym, ys) in series.items():
+        fig, ax = plt.subplots(figsize=(7.2, 4.4))
+        ax.plot(xs, ym, "s-", color=C_MEAS, lw=1.8, label="Measured")
+        ax.plot(xs, ys, "o-", color=C_SIM, lw=1.8, label="Simulated")
+        ax.set_xlabel("Cores on the node")
+        ax.set_ylabel(ylabel)
+        ax.set_title(f"Stage 2 node fill · ICX · {ylabel}")
+        ax.legend(fontsize=8)
+        ax.grid(True, alpha=0.3)
+        fig.tight_layout()
+        out = fig_dir / f"stage2-nodefill-icx-{key}.png"
+        save_figure(fig, out)
+        paths.append(out)
+    csv_rows = []
+    for n, row, sim_s, cfg in pts:
+        mr, sr = rates(row, row["wall_s"]), rates(row, sim_s)
+        csv_rows.append([cfg, n, f"{row['wall_s']:.6f}", f"{sim_s:.6f}", f"{dmetrics.signed_error_pct(sim_s, row['wall_s']):.4f}", f"{mr['gf_s']:.4f}", f"{sr['gf_s']:.4f}"])
+    csv_path = fig_dir / "stage2-nodefill-icx.csv"
+    write_metric_csv(csv_path, csv_rows, ["config", "cores", "meas_wall_s", "sim_wall_s", "wall_err_pct", "meas_gflops", "sim_gflops"])
+    paths.append(csv_path)
     return paths
 
 

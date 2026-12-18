@@ -700,6 +700,73 @@ def make_stage2() -> list[Path]:
     if o1_csv and any(v is not None for v in o1_w):
         write_metric_csv(fig_o1 / "stage2_data.csv", o1_csv, CSV_HEADER_O1)
         paths.append(fig_o1 / "stage2_data.csv")
+    paths.extend(make_nodefill())
+    return paths
+
+
+def make_nodefill() -> list[Path]:
+    """Stage 2 node-fill curves. Problem size stays at the socket size."""
+    apply_thesis_style()
+    fig_dir = TC_ROOT / "stage2-single-timestep/figures"
+    meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv")
+    sim_root = TC_ROOT / "stage2-single-timestep/results/simulated"
+    paths: list[Path] = []
+    for platform, prefix in (("icx", "icx-fill-"), ("spr", "spr-fill-")):
+        pts = []
+        for cfg, row in meas.items():
+            if not (cfg.startswith(prefix) and cfg.endswith("-1")):
+                continue
+            n = int(cfg[len(prefix):-2])
+            sim_s = sim_wall(sim_root / cfg)
+            if sim_s is None:
+                print(f"  skip nodefill {cfg}: missing simulation")
+                continue
+            pts.append((n, row, sim_s, cfg))
+        pts.sort()
+        if not pts:
+            continue
+        csv_rows = []
+        series = {
+            "wall": ("Wall time [s]", [p[1]["wall_s"] for p in pts], [p[2] for p in pts]),
+            "gflops": (
+                "Performance [GFlop/s]",
+                [p[1]["gflops"] for p in pts],
+                [_stream_rates(p[1], p[2])["gflops"] for p in pts],
+            ),
+            "gb": (
+                "Bandwidth [GB/s] (write-allocate)",
+                [p[1]["gb_s"] for p in pts],
+                [_stream_rates(p[1], p[2])["gb_s"] for p in pts],
+            ),
+        }
+        xs = [p[0] for p in pts]
+        for key, (ylabel, ym, ys) in series.items():
+            fig, ax = plt.subplots(figsize=(7.2, 4.4))
+            ax.plot(xs, ym, "s-", color=C_MEAS, lw=1.8, label="Measured")
+            ax.plot(xs, ys, "o-", color=C_SIM, lw=1.8, label="Simulated")
+            ax.set_xlabel("Cores on the node")
+            ax.set_ylabel(ylabel)
+            ax.set_title(f"Stage 2 node fill · {platform.upper()} · {ylabel}")
+            ax.legend(fontsize=8)
+            ax.grid(True, alpha=0.3)
+            fig.tight_layout()
+            out = fig_dir / f"stage2-nodefill-{platform}-{key}.png"
+            save_figure(fig, out)
+            paths.append(out)
+        for n, row, sim_s, cfg in pts:
+            sr = _stream_rates(row, sim_s)
+            csv_rows.append([
+                cfg, n, f"{row['wall_s']:.6f}", f"{sim_s:.6f}",
+                f"{dmetrics.signed_error_pct(sim_s, row['wall_s']):.4f}",
+                f"{row['gflops']:.4f}", f"{sr['gflops']:.4f}",
+                f"{row['gb_s']:.4f}", f"{sr['gb_s']:.4f}",
+            ])
+        csv_path = fig_dir / f"stage2-nodefill-{platform}.csv"
+        write_metric_csv(csv_path, csv_rows, [
+            "config", "cores", "meas_wall_s", "sim_wall_s", "wall_err_pct",
+            "meas_gflops", "sim_gflops", "meas_gb_s", "sim_gb_s",
+        ])
+        paths.append(csv_path)
     return paths
 
 

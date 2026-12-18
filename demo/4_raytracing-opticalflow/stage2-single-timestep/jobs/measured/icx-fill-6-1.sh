@@ -26,8 +26,8 @@ measured_benchmark_prepare
 TSV="${OUT}/stage2-measured-1.tsv"
 FRAG="${OUT}/tsv_fragments/job_${SLURM_JOB_ID}.tsv"
 OUTFILE="${OUT}/icx-fill-6-1.out"
-measured_srun_to_file 6 "9 2 10 0.00001 4 21 0 0.625 0.0" "${OUTFILE}"
-read -r med mn mx nrep < <(measured_parse_steady_steps "${OUTFILE}")
-TSV_HEADER=$'config\tlevels\tss\tinner_steps\tnreps\tnprocs\twall_seconds\tmedian_rep_s\tcheck\twall_min\twall_max\tn_repeats'
-echo -e "icx-fill-6-1\t9\t2\t4\t1\t6\t${med}\t${med}\tok\t${mn}\t${mx}\t${nrep}" > "${FRAG}"
+measured_srun_to_file 6 "9 2 10 0.00001 4 20 0 0.625 0.0" "${OUTFILE}"
+read -r wall med mn mx nrep rmed < <(measured_parse_steady_steps "${OUTFILE}")
+TSV_HEADER=$'config\tlevels\tss\tinner_steps\tnreps\tnprocs\twall_seconds\tmedian_rep_s\tcheck\twall_min\twall_max\tn_repeats\twall_rank_median\twall_step_max_median'
+echo -e "icx-fill-6-1\t9\t2\t4\t1\t6\t${wall}\t${wall}\tok\t${mn}\t${mx}\t${nrep}\t${rmed}\t${med}" > "${FRAG}"
 measured_tsv_append "${TSV}" "${FRAG}"

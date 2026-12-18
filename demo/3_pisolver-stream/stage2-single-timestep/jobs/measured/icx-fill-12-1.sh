@@ -28,12 +28,12 @@ TSV="${OUT}/stage2-measured-1.tsv"
 FRAG="${OUT}/tsv_fragments/job_${SLURM_JOB_ID}.tsv"
 tmp="${OUT}/icx-fill-12-1.out"
 work_cfg="$(mktemp)"
-awk -v n=12 '/^numTimeStep/ { print "numTimeStep = 20"; next } /^ppn/ { print "ppn = " n; next } { print }' "${CFG}" > "${work_cfg}"
+awk -v n=12 '/^numTimeStep/ { print "numTimeStep = 19"; next } /^warmup_steps/ { print "warmup_steps = 9"; next } /^ppn/ { print "ppn = " n; next } { print }' "${CFG}" > "${work_cfg}"
 measured_srun_to_file 12 "${work_cfg}" "${tmp}"
-read -r med mn mx nrep < <(measured_parse_steady_steps "${tmp}")
+read -r wall med mn mx nrep rmed < <(measured_parse_steady_steps "${tmp}")
 pi=$(awk '/^piSize/{print $3}' "${CFG}")
 arr=$(awk '/^arraySize/{print $3}' "${CFG}")
 rm -f "${work_cfg}"
-TSV_HEADER=$'config\tpiSize\tarraySize\tntimes\tnprocs\twall_seconds\tmedian_step_s\tcheck\twall_min\twall_max\tn_repeats'
-echo -e "icx-fill-12-1\t${pi}\t${arr}\t1\t12\t${med}\t${med}\tok\t${mn}\t${mx}\t${nrep}" > "${FRAG}"
+TSV_HEADER=$'config\tpiSize\tarraySize\tntimes\tnprocs\twall_seconds\tmedian_step_s\tcheck\twall_min\twall_max\tn_repeats\twall_rank_median\twall_step_max_median'
+echo -e "icx-fill-12-1\t${pi}\t${arr}\t1\t12\t${wall}\t${wall}\tok\t${mn}\t${mx}\t${nrep}\t${rmed}\t${med}" > "${FRAG}"
 measured_tsv_append "${TSV}" "${FRAG}"

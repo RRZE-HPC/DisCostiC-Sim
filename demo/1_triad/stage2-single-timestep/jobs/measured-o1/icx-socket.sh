@@ -33,12 +33,12 @@ tmp="/tmp/tc_s2_icx-socket-1.out"
 # Slurm map_cpu requires a comma list (ranges like 0-35 are rejected).
 srun --cpu-freq=2400000-2400000:performance \
     --cpu-bind=map_cpu:$(seq -s, 0 35) -n 36 \
-    ./mpi_stream_bench_comm_O1 1073741824 21 > "${tmp}" 2>&1
+    ./mpi_stream_bench_comm_O1 1073741824 20 > "${tmp}" 2>&1
 cp "${tmp}" "${OUT}/icx-socket-1.out"
-read -r med mn mx nrep < <(measured_parse_iter_max "${tmp}")
+read -r wall med mn mx nrep rmed < <(measured_parse_iter_max "${tmp}")
 chk=$(grep '^wall_seconds=' "${tmp}" | tail -1 | sed -n 's/.*check=\([^ ]*\).*/\1/p')
-read -r bw gflops < <(python3 -c "n=1073741824; w=float('${med}'); print(f'{4*8*n/w/1e9:.3f} {2*n/w/1e9:.6f}')")
-TSV_HEADER=$'config\tN_total\tntimes\tnprocs\twall_seconds\tbw_gb_s\tgflops\tcheck\twall_min\twall_max\tn_repeats'
-echo -e "icx-socket-1\t1073741824\t1\t36\t${med}\t${bw}\t${gflops}\t${chk}\t${mn}\t${mx}\t${nrep}" > "${FRAG}"
+read -r bw gflops < <(python3 -c "n=1073741824; w=float('${wall}'); print(f'{4*8*n/w/1e9:.3f} {2*n/w/1e9:.6f}')")
+TSV_HEADER=$'config\tN_total\tntimes\tnprocs\twall_seconds\tbw_gb_s\tgflops\tcheck\twall_min\twall_max\tn_repeats\twall_rank_median\twall_step_max_median'
+echo -e "icx-socket-1\t1073741824\t1\t36\t${wall}\t${bw}\t${gflops}\t${chk}\t${mn}\t${mx}\t${nrep}\t${rmed}\t${med}" > "${FRAG}"
 measured_tsv_append "${TSV}" "${FRAG}"
 echo "ICX socket done"

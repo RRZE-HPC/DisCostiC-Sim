@@ -91,8 +91,9 @@ measured_srun_to_file() {
     fi
 }
 
-# Per-timestep CSV. For each NITER after the first, take the slowest rank.
-# Prints: median min max n_repeats
+# Per-timestep CSV. Warm-up is untimed and is not in the CSV.
+# No per-step barrier: wall is the slowest rank's mean step.
+# Prints: slowest_rank_mean  median_of_max  min  max  n  median_of_per_step_median
 measured_parse_steady_steps() {
     local logfile=$1
     python3 - "$logfile" <<'PY'
@@ -100,21 +101,40 @@ import re, sys, statistics
 from collections import defaultdict
 path = sys.argv[1]
 by_step = defaultdict(list)
+by_rank = defaultdict(list)
 with open(path, errors="replace") as f:
     for line in f:
         s = line.strip()
         m6 = re.match(r"^(\d+),(\d+),([0-9.eE+-]+),([0-9.eE+-]+),([0-9.eE+-]+),", s)
         m4 = re.match(r"^(\d+),(\d+),([0-9.eE+-]+),", s)
         if m6:
-            by_step[int(m6.group(2))].append(float(m6.group(5)))
+            rank, step, t = int(m6.group(1)), int(m6.group(2)), float(m6.group(5))
         elif m4:
-            by_step[int(m4.group(2))].append(float(m4.group(3)))
-if len(by_step) < 2:
-    sys.stderr.write("ERROR: need at least 2 timesteps in %s\n" % path)
+            rank, step, t = int(m4.group(1)), int(m4.group(2)), float(m4.group(3))
+        else:
+            continue
+        by_step[step].append(t)
+        by_rank[rank].append((step, t))
+if not by_step:
+    sys.stderr.write("ERROR: no timesteps in %s\n" % path)
     sys.exit(1)
 steps = sorted(by_step)
-scored = [max(by_step[i]) for i in steps[1:]]
-print("%.6f %.6f %.6f %d" % (statistics.median(scored), min(scored), max(scored), len(scored)))
+scored = [max(by_step[i]) for i in steps]
+rank_med = [statistics.median(by_step[i]) for i in steps]
+# Slowest rank's mean: max over ranks of (sum of that rank's scored steps) / n.
+# The step timer includes that step's compute and MPI; only the printf sits between steps.
+rank_mean = []
+for recs in by_rank.values():
+    got = {s: t for s, t in recs if s in by_step}
+    if len(got) != len(steps):
+        continue
+    rank_mean.append(sum(got[s] for s in steps) / len(steps))
+if not rank_mean:
+    sys.stderr.write("ERROR: no complete rank in %s\n" % path)
+    sys.exit(1)
+print("%.6f %.6f %.6f %.6f %d %.6f" % (
+    max(rank_mean), statistics.median(scored),
+    min(scored), max(scored), len(scored), statistics.median(rank_med)))
 PY
 }
 

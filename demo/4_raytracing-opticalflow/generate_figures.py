@@ -559,6 +559,54 @@ def make_stage2() -> list[Path]:
             paths.append(solo)
     write_metric_csv(fig_dir / "stage2_data.csv", csv_rows, CSV_HEADER)
     paths.append(fig_dir / "stage2_data.csv")
+    paths.extend(make_nodefill())
+    return paths
+
+
+def make_nodefill() -> list[Path]:
+    apply_thesis_style()
+    fig_dir = TC_ROOT / "stage2-single-timestep/figures"
+    meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv")
+    sim_root = TC_ROOT / "stage2-single-timestep/results/simulated"
+    paths: list[Path] = []
+    pts = []
+    for cfg, row in meas.items():
+        if not (cfg.startswith("icx-fill-") and cfg.endswith("-1")):
+            continue
+        got = sim_wall(sim_root / cfg)
+        if got is None:
+            print(f"  skip nodefill {cfg}: missing simulation")
+            continue
+        pts.append((int(cfg[len("icx-fill-"):-2]), row, got[0], cfg))
+    pts.sort()
+    if not pts:
+        return paths
+    def rates(row, wall):
+        return dmetrics.rtof_from_tsv_row(row["raw"], wall)
+    xs = [p[0] for p in pts]
+    series = {
+        "wall": ("Wall time [s]", [p[1]["wall_s"] for p in pts], [p[2] for p in pts]),
+        "mpix": ("Throughput [Mpix/s]", [rates(p[1], p[1]["wall_s"])["mpix_s"] for p in pts], [rates(p[1], p[2])["mpix_s"] for p in pts]),
+    }
+    for key, (ylabel, ym, ys) in series.items():
+        fig, ax = plt.subplots(figsize=(7.2, 4.4))
+        ax.plot(xs, ym, "s-", color=C_MEAS, lw=1.8, label="Measured")
+        ax.plot(xs, ys, "o-", color=C_SIM, lw=1.8, label="Simulated")
+        ax.set_xlabel("Cores on the node")
+        ax.set_ylabel(ylabel)
+        ax.set_title(f"Stage 2 node fill · ICX · {ylabel}")
+        ax.legend(fontsize=8)
+        ax.grid(True, alpha=0.3)
+        fig.tight_layout()
+        out = fig_dir / f"stage2-nodefill-icx-{key}.png"
+        save_figure(fig, out)
+        paths.append(out)
+    csv_rows = []
+    for n, row, sim_s, cfg in pts:
+        csv_rows.append([cfg, n, f"{row['wall_s']:.6f}", f"{sim_s:.6f}", f"{dmetrics.signed_error_pct(sim_s, row['wall_s']):.4f}"])
+    csv_path = fig_dir / "stage2-nodefill-icx.csv"
+    write_metric_csv(csv_path, csv_rows, ["config", "cores", "meas_wall_s", "sim_wall_s", "wall_err_pct"])
+    paths.append(csv_path)
     return paths
 
 

@@ -331,7 +331,7 @@ VERIFY: dict[str, Callable[[], bool]] = {
         TC / "stage1-ecm-modeling/results/measured/stage1-measured.tsv", "icx-socket-100"
     ),
     "S2 measured ICX socket": lambda: _bench_out_ok(
-        TC / "stage2-single-timestep/results/measured/icx-socket-1.out", 21
+        TC / "stage2-single-timestep/results/measured/icx-socket-1.out", 20
     )
     and _tsv_has_config(
         TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv", "icx-socket-1"
@@ -361,7 +361,7 @@ VERIFY: dict[str, Callable[[], bool]] = {
         require_stf=True,
     ),
     "S2 measured SPR": lambda: _bench_out_ok(
-        TC / "stage2-single-timestep/results/measured/spr-socket-1.out", 21
+        TC / "stage2-single-timestep/results/measured/spr-socket-1.out", 20
     )
     and _tsv_has_config(
         TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv", "spr-socket-1"
@@ -383,7 +383,7 @@ VERIFY: dict[str, Callable[[], bool]] = {
         TC / "stage1-ecm-modeling/results/measured/icx-tpn1-100.out", 100
     ),
     "S2 measured ICX tpn1": lambda: _bench_out_ok(
-        TC / "stage2-single-timestep/results/measured/icx-tpn1-1.out", 21
+        TC / "stage2-single-timestep/results/measured/icx-tpn1-1.out", 20
     )
     and _tsv_has_config(
         TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv", "icx-tpn1-1"
@@ -406,7 +406,7 @@ VERIFY: dict[str, Callable[[], bool]] = {
     ),
     "S3 measured ICX tpn1": _verify_s3_measured_icx_tpn1,
     "S2-O1 measured ICX socket": lambda: _bench_out_ok(
-        TC / "stage2-single-timestep/results/measured-o1/icx-socket-1.out", 21
+        TC / "stage2-single-timestep/results/measured-o1/icx-socket-1.out", 20
     )
     and _tsv_has_config(
         TC / "stage2-single-timestep/results/measured-o1/stage2-measured-1.tsv", "icx-socket-1"
@@ -420,13 +420,13 @@ VERIFY: dict[str, Callable[[], bool]] = {
         require_stf=True,
     ),
     "S2-O1 measured SPR": lambda: _bench_out_ok(
-        TC / "stage2-single-timestep/results/measured-o1/spr-socket-1.out", 21
+        TC / "stage2-single-timestep/results/measured-o1/spr-socket-1.out", 20
     )
     and _tsv_has_config(
         TC / "stage2-single-timestep/results/measured-o1/stage2-measured-1.tsv", "spr-socket-1"
     ),
     "S2-O1 measured ICX tpn1": lambda: _bench_out_ok(
-        TC / "stage2-single-timestep/results/measured-o1/icx-tpn1-1.out", 21
+        TC / "stage2-single-timestep/results/measured-o1/icx-tpn1-1.out", 20
     )
     and _tsv_has_config(
         TC / "stage2-single-timestep/results/measured-o1/stage2-measured-1.tsv", "icx-tpn1-1"

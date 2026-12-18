@@ -176,28 +176,35 @@ measured_srun_traced() {
 }
 
 # Append rows from a per-job fragment into a shared TSV under flock.
-# iter_max_seconds=<i> <sec> lines (STREAM_PER_ITER=1). Drop iteration 0.
-# Prints: median min max n_repeats
+# 10 untimed warm-up steps are not printed. Every printed step is scored.
+# Prints: mean_of_max  median_of_max  min  max  n  median_of_per_step_median
+# The mean of the per-step maxima is the synchronised 20-step wall / 20.
 measured_parse_iter_max() {
     local logfile=$1
     python3 - "$logfile" <<'PY'
 import re, sys, statistics
 path = sys.argv[1]
-rows = []
+maxes, meds = {}, {}
 with open(path, errors="replace") as f:
     for line in f:
         m = re.match(r"iter_max_seconds=(\d+)\s+([0-9.eE+-]+)", line.strip())
+        d = re.match(r"iter_median_seconds=(\d+)\s+([0-9.eE+-]+)", line.strip())
         if m:
-            rows.append((int(m.group(1)), float(m.group(2))))
-if len(rows) < 2:
-    sys.stderr.write("ERROR: need at least 2 iter_max_seconds lines in %s\n" % path)
+            maxes[int(m.group(1))] = float(m.group(2))
+        elif d:
+            meds[int(d.group(1))] = float(d.group(2))
+if not maxes:
+    sys.stderr.write("ERROR: no iter_max_seconds lines in %s\n" % path)
     sys.exit(1)
-rows.sort()
-scored = [t for i, t in rows if i != rows[0][0]]
-if not scored:
-    sys.stderr.write("ERROR: no scored iterations in %s\n" % path)
+steps = sorted(maxes)
+if any(i not in meds for i in steps):
+    sys.stderr.write("ERROR: iter_median_seconds missing in %s\n" % path)
     sys.exit(1)
-print("%.6f %.6f %.6f %d" % (statistics.median(scored), min(scored), max(scored), len(scored)))
+scored = [maxes[i] for i in steps]
+rank_med = [meds[i] for i in steps]
+print("%.6f %.6f %.6f %.6f %d %.6f" % (
+    sum(scored) / len(scored), statistics.median(scored),
+    min(scored), max(scored), len(scored), statistics.median(rank_med)))
 PY
 }
 

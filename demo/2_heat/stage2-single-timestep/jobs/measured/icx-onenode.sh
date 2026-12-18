@@ -32,10 +32,10 @@ export HEAT_PER_ITER=1
 TSV="${OUT}/stage2-measured-1.tsv"
 FRAG="${OUT}/tsv_fragments/job_${SLURM_JOB_ID}.tsv"
 out="${CASE_OUT}/icx-onenode-1.out"
-measured_srun_to_file 72 92160 16384 21 "${out}"
+measured_srun_to_file 72 92160 16384 20 "${out}"
 cp "${out}" "${OUT}/icx-onenode-1.out"
-read -r med mn mx nrep < <(measured_parse_iter_max "${out}")
-TSV_HEADER=$'config\tdim_y\tdim_x\tntimes\tnprocs\twall_seconds\twall_min\twall_max\tn_repeats'
-echo -e "icx-onenode-1\t92160\t16384\t1\t72\t${med}\t${mn}\t${mx}\t${nrep}" > "${FRAG}"
+read -r wall med mn mx nrep rmed < <(measured_parse_iter_max "${out}")
+TSV_HEADER=$'config\tdim_y\tdim_x\tntimes\tnprocs\twall_seconds\twall_min\twall_max\tn_repeats\twall_rank_median\twall_step_max_median'
+echo -e "icx-onenode-1\t92160\t16384\t1\t72\t${wall}\t${mn}\t${mx}\t${nrep}\t${rmed}\t${med}" > "${FRAG}"
 measured_tsv_append "${TSV}" "${FRAG}"
 echo "ICX onenode Stage 2 measured done wall=${med}s nprocs=72"
