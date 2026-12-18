@@ -386,7 +386,7 @@ def finish_s2_combined(fig) -> None:
     fig.suptitle("Stage 2: Single-Timestep Validation — Ray tracing + Optical flow (-O3)", fontsize=12, y=0.985)
     fig.text(
         0.5, 0.925,
-        r"MG=9, SS=2, 100 repetitions",
+        "MG=9, SS=2, " + dmetrics.stage2_subtitle(),
         ha="center", fontsize=10,
     )
     fig.legend(
@@ -536,6 +536,8 @@ def make_stage2() -> list[Path]:
         return []
     paths: list[Path] = []
     for key, ylabel, is_wall in S2_S4_METRICS:
+        if is_wall:
+            ylabel = dmetrics.STAGE2_WALL_YLABEL
         fig, axes = plt.subplots(1, len(rows_data), figsize=(4.55 * len(rows_data), 5.15), squeeze=False)
         for ax, (cfg, m, s, sr) in zip(axes[0], rows_data):
             sim_v, meas_v = _s2_values(m, sr, s, is_wall=is_wall, key=key)
@@ -585,7 +587,7 @@ def make_nodefill() -> list[Path]:
         return dmetrics.rtof_from_tsv_row(row["raw"], wall)
     xs = [p[0] for p in pts]
     series = {
-        "wall": ("Wall time [s]", [p[1]["wall_s"] for p in pts], [p[2] for p in pts]),
+        "wall": (dmetrics.STAGE2_WALL_YLABEL, [p[1]["wall_s"] for p in pts], [p[2] for p in pts]),
         "mpix": ("Throughput [Mpix/s]", [rates(p[1], p[1]["wall_s"])["mpix_s"] for p in pts], [rates(p[1], p[2])["mpix_s"] for p in pts]),
     }
     for key, (ylabel, ym, ys) in series.items():

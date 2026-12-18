@@ -637,7 +637,7 @@ def make_stage2() -> list[Path]:
         return []
     paths: list[Path] = []
     specs = [
-        ("wall", "Wall time [s]", True),
+        ("wall", dmetrics.STAGE2_WALL_YLABEL, True),
         ("gflops", "Performance [Gflops/s]", False),
         ("gb", "Bandwidth [GB/s] (write-allocate)", False),
     ]
@@ -727,7 +727,7 @@ def make_nodefill() -> list[Path]:
             continue
         csv_rows = []
         series = {
-            "wall": ("Wall time [s]", [p[1]["wall_s"] for p in pts], [p[2] for p in pts]),
+            "wall": (dmetrics.STAGE2_WALL_YLABEL, [p[1]["wall_s"] for p in pts], [p[2] for p in pts]),
             "gflops": (
                 "Performance [GFlop/s]",
                 [p[1]["gflops"] for p in pts],
@@ -911,7 +911,8 @@ def finish_s2_combined(fig, opt: str) -> None:
         fontsize=12, y=0.985,
     )
     fig.text(
-        0.5, 0.925, r"N≈1×10$^9$ elements, 100 iterations",
+        0.5, 0.925,
+        r"N≈1×10$^9$ elements, " + dmetrics.stage2_subtitle(),
         ha="center", fontsize=10,
     )
     fig.legend(

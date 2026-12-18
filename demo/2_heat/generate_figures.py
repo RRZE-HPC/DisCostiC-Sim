@@ -544,7 +544,7 @@ def s3_legend_handles(include_penalty: bool = False):
 def finish_s2_combined(fig) -> None:
     fig.subplots_adjust(top=0.76, left=0.07, right=0.99, bottom=0.16, wspace=0.34)
     fig.suptitle("Stage 2: Single-Timestep Validation — HEAT Jacobi 2D (-O3)", fontsize=12, y=0.985)
-    fig.text(0.5, 0.925, r"100 iterations · ICX", ha="center", fontsize=10)
+    fig.text(0.5, 0.925, dmetrics.stage2_subtitle("ICX"), ha="center", fontsize=10)
     fig.legend(
         handles=[
             mpatches.Patch(color=C_SIM, label=LEGEND_SIM),
@@ -635,7 +635,7 @@ def make_stage2() -> list[Path]:
     meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv")
     configs = ["icx-tpn1-1", "icx-socket-1"]
     specs = [
-        ("wall", "Wall time [s]", True),
+        ("wall", dmetrics.STAGE2_WALL_YLABEL, True),
         ("mlup", "Performance [MLUP/s]", False),
         ("gf", "Performance [GF/s]", False),
         ("gb", "Bandwidth [GB/s]", False),
@@ -684,7 +684,11 @@ def make_stage2() -> list[Path]:
             if include_penalty:
                 fig.subplots_adjust(top=0.76, left=0.07, right=0.99, bottom=0.16, wspace=0.34)
                 fig.suptitle("Stage 2: Single-Timestep Validation — HEAT Jacobi 2D (-O3)", fontsize=12, y=0.985)
-                fig.text(0.5, 0.925, r"one timestep · ICX · with penalty", ha="center", fontsize=10)
+                fig.text(
+                    0.5, 0.925,
+                    dmetrics.stage2_subtitle("ICX", "with penalty"),
+                    ha="center", fontsize=10,
+                )
                 fig.legend(
                     handles=[
                         mpatches.Patch(color=C_SIM, label=LEGEND_SIM),
@@ -753,7 +757,7 @@ def make_nodefill() -> list[Path]:
     def rates(row, wall):
         return dmetrics.heat_from_tsv_row(row["raw"], wall)
     series = {
-        "wall": ("Wall time [s]", [p[1]["wall_s"] for p in pts], [p[2] for p in pts]),
+        "wall": (dmetrics.STAGE2_WALL_YLABEL, [p[1]["wall_s"] for p in pts], [p[2] for p in pts]),
         "gf": ("Performance [GFlop/s]", [rates(p[1], p[1]["wall_s"])["gf_s"] for p in pts], [rates(p[1], p[2])["gf_s"] for p in pts]),
         "gb": ("Bandwidth [GB/s]", [rates(p[1], p[1]["wall_s"])["gb_s"] for p in pts], [rates(p[1], p[2])["gb_s"] for p in pts]),
     }
