@@ -1,7 +1,7 @@
 #!/bin/bash
 #    \Copyright © 2026 HPC, FAU Erlangen-Nuremberg. All rights reserved.
 #
-# Purpose: Shared DisCostiC simulation job workflow for STREAM_COLLECTIVE (FILE + Kerncraft stream-triad).
+# Purpose: Shared DisCostiC simulation job workflow for STREAM_COLLECTIVE.
 
 set -euo pipefail
 : "${TC_STAGE_DIR:?TC_STAGE_DIR must be set}"
@@ -12,14 +12,23 @@ set -euo pipefail
 _COMMON_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TC_ROOT="$(cd "${_COMMON_SCRIPT_DIR}/../.." && pwd)"
 ROOT="${DISCOSTIC_ROOT:-${DISCOSTIC_EXTENSION_ROOT:-$(cd "${TC_ROOT}/../.." && pwd)}}"
-# One lock for the shared DisCostiC tree. A per-demo lock lets two demos
-# rewrite config.cfg and the binary at the same time.
+# One lock for the shared DisCostiC tree, so two jobs cannot rewrite
+# config.cfg and the binary at the same time.
 LOCKFILE="${ROOT}/.discostic_workspace.lock"
 JOB_ID="${SLURM_JOB_ID:-local}"
 JOB_CFG="${TC_ROOT}/job_configs/job_${JOB_ID}.cfg"
 
-module load python git cmake likwid intel/2023.2.1 intelmpi/2021.16.0 2>/dev/null \
-    || module load python git cmake likwid intel/2025.2.0 intelmpi/2021.16.0
+# Simulated side uses the existing shared ./discostic (intel/2023.2.1 + intelmpi/2021.16.0).
+# Do not fall back to another compiler or MPI, and do not rebuild the binary.
+module load python git cmake likwid intel/2023.2.1 intelmpi/2021.16.0
+echo "===== module versions (simulated) ====="
+echo "intel: intel/2023.2.1"
+echo "intelmpi: intelmpi/2021.16.0"
+echo "I_MPI_ROOT=${I_MPI_ROOT:-unset}"
+icx --version 2>/dev/null | head -1 || true
+module list 2>&1 || true
+echo "discostic binary: ${ROOT:-}/discostic (not rebuilt by this demo)"
+echo "======================================="
 VENV="${ROOT}/.venv-discostic"
 # Fritz has no python3-devel, so a venv built from /usr/bin/python3 cannot
 # compile pycachesim (Kerncraft dependency: Python.h is missing). The loaded
@@ -122,22 +131,39 @@ if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
     BASE_ECM_CFG="${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}/${FILENAME}.cfg"
 fi
 
-ln -sfn "${FILENAME}.hpp" "${ROOT}/test/P2P.hpp"
-touch "${ROOT}/include/Grid.hpp"
-# Always rebuild after linking the benchmark kernel into P2P.hpp. Skipping this
-# when ./discostic already exists reuses a binary compiled against a different
-# kernel (e.g. HEAT) and produces zero-byte sends / zero COMP bufSize.
-[ ! -d "${ROOT}/build" ] && cmake -S "${ROOT}" -B "${ROOT}/build"
-make -C "${ROOT}/build" discostic
-# CMake RUNTIME_OUTPUT_DIRECTORY writes to ${ROOT}/discostic; copy from build/
-# only if that layout is not used.
-if [ ! -x "${ROOT}/discostic" ] && [ -x "${ROOT}/build/discostic" ]; then
-    cp "${ROOT}/build/discostic" "${ROOT}/discostic"
-fi
+# Reuse the shared ./discostic when it already exists. Do not rebuild it.
+# If it is missing, stop. The chain prints the build commands.
 if [ ! -x "${ROOT}/discostic" ]; then
-    echo "ERROR: discostic binary missing after build" >&2
+    echo "ERROR: ${ROOT}/discostic is missing. Build it before this job:" >&2
+    echo "  module load intel/2023.2.1 intelmpi/2021.16.0 cmake" >&2
+    echo "  ln -sfn STREAM_COLLECTIVE.hpp test/P2P.hpp" >&2
+    echo "  cmake -S . -B build" >&2
+    echo "  make -C build discostic" >&2
     exit 1
 fi
+EXPECTED_SHA_FILE="${TC_ROOT}/chain-logs/discostic.sha256"
+if [ ! -f "${EXPECTED_SHA_FILE}" ]; then
+    echo "ERROR: missing checksum file ${EXPECTED_SHA_FILE}" >&2
+    echo "ERROR: submit the simulation through run_job_chain.py so the checksum is recorded." >&2
+    exit 1
+fi
+EXPECTED_SHA=$(awk '{print $1; exit}' "${EXPECTED_SHA_FILE}")
+ACTUAL_SHA=$(sha256sum "${ROOT}/discostic" | awk '{print $1}')
+echo "discostic sha256 expected=${EXPECTED_SHA}"
+echo "discostic sha256 actual  =${ACTUAL_SHA}"
+if [ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]; then
+    echo "ERROR: ${ROOT}/discostic checksum differs from ${EXPECTED_SHA_FILE}." >&2
+    echo "ERROR: expected ${EXPECTED_SHA}" >&2
+    echo "ERROR: actual   ${ACTUAL_SHA}" >&2
+    echo "ERROR: aborting. This job does not rebuild DisCostiC." >&2
+    exit 1
+fi
+if ! grep -a -q "Collective Performance Analysis (Multiple Sizes)" "${ROOT}/discostic"; then
+    echo "ERROR: ${ROOT}/discostic does not contain the collective analysis output." >&2
+    echo "Rebuild with test/STREAM_COLLECTIVE.hpp linked as test/P2P.hpp." >&2
+    exit 1
+fi
+echo "Using existing ${ROOT}/discostic ($(stat -c '%y %s' "${ROOT}/discostic"))"
 
 # Pre-generate the ECM cfg from the shell (venv is active here) before launching MPI.
 # Discostic's internal Kerncraft call via system() may fail in the MPI environment if

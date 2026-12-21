@@ -50,18 +50,47 @@ class Step:
     time_h: float = 0.0
 
 
-STEPS: list[Step] = [
-    Step("S1 sim bcast-binomial", TC / "stage1-collective-cost/jobs/simulated/bcast-binomial.sh", nodes=2, ntasks=73, mem_gb=130, time_h=0.28),
-    Step("S1 measured bcast-binomial", TC / "stage1-collective-cost/jobs/measured/bcast-binomial.sh", nodes=1, ntasks=72, mem_gb=130, time_h=0.33),
-    Step("S1 sim bcast-ring", TC / "stage1-collective-cost/jobs/simulated/bcast-ring.sh", nodes=2, ntasks=73, mem_gb=130, time_h=0.28),
-    Step("S1 measured bcast-ring", TC / "stage1-collective-cost/jobs/measured/bcast-ring.sh", nodes=1, ntasks=72, mem_gb=130, time_h=0.33),
-    Step("S1 sim reduce-binomial", TC / "stage1-collective-cost/jobs/simulated/reduce-binomial.sh", nodes=2, ntasks=73, mem_gb=130, time_h=0.28),
-    Step("S1 measured reduce-binomial", TC / "stage1-collective-cost/jobs/measured/reduce-binomial.sh", nodes=1, ntasks=72, mem_gb=130, time_h=0.33),
-    Step("S1 sim allreduce-recdbl", TC / "stage1-collective-cost/jobs/simulated/allreduce-recdbl.sh", nodes=2, ntasks=73, mem_gb=130, time_h=0.28),
-    Step("S1 measured allreduce-recdbl", TC / "stage1-collective-cost/jobs/measured/allreduce-recdbl.sh", nodes=1, ntasks=72, mem_gb=130, time_h=0.33),
-    Step("S2 sim ICX Bcast binomial", TC / "stage2-traces/jobs/simulated/icx.sh", nodes=2, ntasks=73, mem_gb=130, time_h=0.28),
-    Step("S2 measured-trace ICX", TC / "stage2-traces/jobs/measured-trace/icx.sh", nodes=1, ntasks=72, mem_gb=130, time_h=0.33),
-]
+ALGOS = ("bcast-binomial", "bcast-ring", "reduce-binomial", "allreduce-recdbl")
+
+
+def _steps() -> list[Step]:
+    steps: list[Step] = []
+    for algo in ALGOS:
+        for repeat in range(1, 6):
+            steps.append(
+                Step(
+                    f"S1 measured {algo} run{repeat}",
+                    TC / f"stage1-collective-cost/jobs/measured/{algo}-run{repeat}.sh",
+                    nodes=1,
+                    ntasks=72,
+                    mem_gb=130,
+                    time_h=0.17,
+                )
+            )
+        steps.append(
+            Step(
+                f"S1 sim {algo}-tpn36",
+                TC / f"stage1-collective-cost/jobs/simulated/{algo}-tpn36.sh",
+                nodes=2,
+                ntasks=73,
+                mem_gb=130,
+                time_h=0.17,
+            )
+        )
+        steps.append(
+            Step(
+                f"S1 sim {algo}-tpn72",
+                TC / f"stage1-collective-cost/jobs/simulated/{algo}-tpn72.sh",
+                nodes=1,
+                ntasks=72,
+                mem_gb=130,
+                time_h=0.17,
+            )
+        )
+    return steps
+
+
+STEPS: list[Step] = _steps()
 
 
 def _pass2_ok(sim_dir: Path) -> bool:
@@ -74,43 +103,106 @@ def _pass2_ok(sim_dir: Path) -> bool:
     return "Collective Performance Analysis (Multiple Sizes):" in text
 
 
-def _stf_ok(path: Path) -> bool:
-    return path.is_file() and path.stat().st_size >= 50
-
-
-def _imb_ok(algo: str) -> bool:
-    out = TC / f"stage1-collective-cost/results/measured/{algo}/imb.out"
+def _imb_run_ok(algo: str, repeat: int) -> bool:
+    out = TC / f"stage1-collective-cost/results/measured/{algo}/imb-run{repeat}.out"
+    log = TC / f"stage1-collective-cost/results/measured/{algo}/slurm-run{repeat}.out"
     if not out.is_file() or out.stat().st_size < 50:
         return False
     text = out.read_text(errors="replace")
-    return "#bytes" in text or "t_min" in text
+    if "#bytes" not in text and "t_min" not in text:
+        return False
+    log_text = ""
+    if log.is_file():
+        log_text = log.read_text(errors="replace")
+    combined = text + "\n" + log_text
+    if "I_MPI_DEBUG" not in combined and "MPI startup" not in combined:
+        return False
+    return True
 
 
-def _sim_ok(algo: str) -> bool:
-    return _pass2_ok(TC / f"stage1-collective-cost/results/simulated/{algo}")
+def _sim_ok(case: str) -> bool:
+    return _pass2_ok(TC / f"stage1-collective-cost/results/simulated/{case}")
 
 
-VERIFY: dict[str, Callable[[], bool]] = {
-    "S1 sim bcast-binomial": lambda: _sim_ok("bcast-binomial"),
-    "S1 measured bcast-binomial": lambda: _imb_ok("bcast-binomial"),
-    "S1 sim bcast-ring": lambda: _sim_ok("bcast-ring"),
-    "S1 measured bcast-ring": lambda: _imb_ok("bcast-ring"),
-    "S1 sim reduce-binomial": lambda: _sim_ok("reduce-binomial"),
-    "S1 measured reduce-binomial": lambda: _imb_ok("reduce-binomial"),
-    "S1 sim allreduce-recdbl": lambda: _sim_ok("allreduce-recdbl"),
-    "S1 measured allreduce-recdbl": lambda: _imb_ok("allreduce-recdbl"),
-    "S2 sim ICX Bcast binomial": lambda: _stf_ok(
-        TC / "stage2-traces/results/simulated/icx/bcast-binomial.single.stf"
-    ) and _pass2_ok(TC / "stage2-traces/results/simulated/icx"),
-    "S2 measured-trace ICX": lambda: _stf_ok(
-        TC / "stage2-traces/results/measured-trace/icx/bcast-binomial-measured.single.stf"
-    ),
-}
+def _verify_map() -> dict[str, Callable[[], bool]]:
+    checks: dict[str, Callable[[], bool]] = {}
+    for algo in ALGOS:
+        for repeat in range(1, 6):
+            checks[f"S1 measured {algo} run{repeat}"] = (
+                lambda a=algo, r=repeat: _imb_run_ok(a, r)
+            )
+        checks[f"S1 sim {algo}-tpn36"] = lambda c=f"{algo}-tpn36": _sim_ok(c)
+        checks[f"S1 sim {algo}-tpn72"] = lambda c=f"{algo}-tpn72": _sim_ok(c)
+    return checks
+
+
+VERIFY: dict[str, Callable[[], bool]] = _verify_map()
 
 
 def step_verified(step: Step) -> bool:
     check = VERIFY.get(step.label)
     return check() if check else False
+
+
+CHECKSUM_FILE = TC / "chain-logs" / "discostic.sha256"
+
+
+def discostic_checksum() -> str:
+    binary = ROOT / "discostic"
+    if not binary.is_file():
+        raise RuntimeError(
+            f"{binary} is missing. Build it before running this demo:\n"
+            "  module load intel/2023.2.1 intelmpi/2021.16.0 cmake\n"
+            "  ln -sfn STREAM_COLLECTIVE.hpp test/P2P.hpp\n"
+            "  cmake -S . -B build\n"
+            "  make -C build discostic\n"
+            "The build must compile test/STREAM_COLLECTIVE.hpp. "
+            "This demo does not rebuild an existing ./discostic."
+        )
+    proc = subprocess.run(
+        ["sha256sum", str(binary)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0 or not proc.stdout.strip():
+        raise RuntimeError(f"sha256sum failed for {binary}: {proc.stderr.strip()}")
+    return proc.stdout.split()[0]
+
+
+def record_discostic_checksum(*, dry_run: bool) -> None:
+    digest = discostic_checksum()
+    if dry_run:
+        log(f"would record sha256 {digest}  ./discostic  in {CHECKSUM_FILE}")
+        return
+    CHECKSUM_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CHECKSUM_FILE.write_text(f"{digest}  discostic\n")
+    log(f"recorded sha256 {digest}  ./discostic  in {CHECKSUM_FILE}")
+
+
+def bash_n_scripts(steps: list[Step]) -> None:
+    failed: list[str] = []
+    seen: set[Path] = set()
+    for step in steps:
+        script = step.script
+        if script is None or script in seen:
+            continue
+        seen.add(script)
+        if not script.is_file():
+            failed.append(f"{script}: missing")
+            continue
+        proc = subprocess.run(
+            ["bash", "-n", str(script)],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout).strip() or f"exit {proc.returncode}"
+            failed.append(f"{script}: {detail}")
+    if failed:
+        raise RuntimeError("bash -n failed:\n  " + "\n  ".join(failed))
+    log(f"bash -n OK for {len(seen)} job scripts")
 
 
 def log(msg: str) -> None:
@@ -262,7 +354,7 @@ def parse_args() -> argparse.Namespace:
         type=str,
         default=None,
         metavar="N[,N...]",
-        help="Comma-separated stage numbers (e.g. '1,2').",
+        help="Comma-separated stage numbers (only stage 1 remains).",
     )
     parser.add_argument(
         "--slurm-deps",
@@ -291,6 +383,11 @@ def main() -> int:
         return 2
 
     log(f"Job chain: {len(active_steps)} steps, starting at index {args.start}")
+
+    record_discostic_checksum(dry_run=args.dry_run)
+
+    if args.dry_run:
+        bash_n_scripts(STEPS)
 
     if args.slurm_deps:
         pending = []

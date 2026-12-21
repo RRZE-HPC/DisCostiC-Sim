@@ -39,6 +39,7 @@ discostic_srun() {
         mpirun -n "${TC_PROCNUMBERS}" ./discostic
     else
         # shellcheck disable=SC2086
+        # cpu-freq is passed to srun; #SBATCH --cpu-freq has no effect.
         srun -n "${TC_PROCNUMBERS}" \
             ${DISCOSTIC_CPU_FREQ:+--cpu-freq="${DISCOSTIC_CPU_FREQ}"} \
             ${DISCOSTIC_SRUN_EXTRA:-} \
