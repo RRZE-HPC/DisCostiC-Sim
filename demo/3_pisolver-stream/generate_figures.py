@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import csv
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -712,39 +713,17 @@ def make_stage3() -> list[Path]:
 
 
 def make_stage4() -> list[Path]:
-    print("  Stage 4: no Gantt PNG (use Intel Trace Analyzer on STF).")
-    apply_thesis_style()
+    print("  Stage 4: idle-wave figures from step timing logs and the simulator .dms.")
+    script = TC_ROOT / "stage4-idlewave/analyze_idlewave.py"
+    subprocess.run([sys.executable, str(script)], check=True)
     fig_dir = TC_ROOT / "stage4-idlewave/figures"
-    fig_dir.mkdir(parents=True, exist_ok=True)
-    unlink_stale(fig_dir, ["*stream_gf*", "*pi_gf*", "*stream_gb*"])
-    meas_dir = TC_ROOT / "stage4-idlewave/results/measured"
-    meas = parse_measured_tsv(meas_dir / "stage4-measured.tsv")
-    slow = sim_wall(TC_ROOT / "stage4-idlewave/results/simulated/icx")
-    m = meas.get("icx")
-    paths: list[Path] = []
-    if m and slow is not None:
-        s, _rank = slow
-        sr = _wall_rates(m, s)
-        for key, ylabel, is_wall in S2_S4_METRICS:
-            fig, ax = plt.subplots(figsize=(5.4, 4.8))
-            sim_v, meas_v = _s2_values(m, sr, s, is_wall=is_wall, key=key)
-            err = dmetrics.signed_error_pct(sim_v, meas_v)
-            extra = f"wall  sim {s:.2f}s / meas {m['wall_s']:.2f}s"
-            draw_s2_panel(
-                ax, sim_v, meas_v, ylabel, S2_PANEL_TITLE["icx"], err, extra_box=extra,
-            )
-            fig.suptitle("Stage 4: Idlewave — Pi solver + STREAM (-O3)", fontsize=11, y=0.98)
-            fig.subplots_adjust(top=0.82, bottom=0.16)
-            out = fig_dir / f"stage4-{key}.png"
-            save_figure(fig, out)
-            paths.append(out)
-        write_metric_csv(
-            fig_dir / "stage4_metrics.csv",
-            [csv_row("icx", m["wall_s"], s, m, sr)],
-            CSV_HEADER,
-        )
-        paths.append(fig_dir / "stage4_metrics.csv")
-        print(f"  stage4: meas={m['wall_s']:.3f} sim={s:.3f}")
+    paths = [
+        fig_dir / "stage4-wait-heatmap.png",
+        fig_dir / "stage4-wavefront.png",
+        fig_dir / "stage4-decay.png",
+        fig_dir / "stage4-timeline.png",
+        fig_dir / "stage4_wave.csv",
+    ]
     for label, path in (
         ("STF measured", TC_ROOT / "stage4-idlewave/results/measured-trace/icx/pitriadlbl-idlewave-measured.single.stf"),
         ("STF sim", TC_ROOT / "stage4-idlewave/results/simulated/icx/pitriadlbl-idlewave.single.stf"),

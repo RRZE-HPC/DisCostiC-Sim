@@ -25,16 +25,19 @@ mkdir -p "${CASE_OUT}" "${OUT}/tsv_fragments"
 module load intel/2023.2.1 intelmpi/2021.16.0 2>/dev/null || module load intel/2025.2.0 intelmpi/2021.16.0
 source "${REPO_ROOT}/shared/scripts/measured_common.sh"
 export MEASURED_CPU_FREQ=2400000-2400000:performance
-# Match DisCostiC idlewave: 25 extra COMP on rank 4 at timestep 5.
-export HEAT_IDLEWAVE_RANK=4
-export HEAT_IDLEWAVE_STEP=5
+# delay = 25 x the delayed rank's median first-compute time (steps 0-9)
+export HEAT_IDLEWAVE_RANK=36
+export HEAT_IDLEWAVE_STEP=10
 export HEAT_IDLEWAVE_MULT=25
+export HEAT_STEP_TIMING="${CASE_OUT}/step_timing.csv"
+export HEAT_STEP_START="${CASE_OUT}/step_start.csv"
 measured_benchmark_prepare
+echo "benchmark sha256 $(sha256sum "${MEASURED_BENCH_BIN}" | awk '{print $1}')  ${MEASURED_BENCH_BIN}"
 TSV="${OUT}/stage4-measured.tsv"
 FRAG="${OUT}/tsv_fragments/job_${SLURM_JOB_ID}.tsv"
 OUTFILE="${CASE_OUT}/icx.out"
-measured_srun_to_file 72 92160 16384 45 "${OUTFILE}"
+measured_srun_to_file 72 92160 16384 80 "${OUTFILE}"
 wall=$(grep '^wall_seconds=' "${OUTFILE}" | tail -1 | sed -n 's/.*wall_seconds=\([^ ]*\).*/\1/p')
-echo -e "icx\t92160\t16384\t45\t72\t${wall}" > "${FRAG}"
+echo -e "icx\t92160\t16384\t80\t72\t${wall}" > "${FRAG}"
 measured_tsv_append "${TSV}" "${FRAG}"
 echo "Stage 4 measured ICX done: wall=${wall}s"

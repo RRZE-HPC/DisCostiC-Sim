@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import csv
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -1064,36 +1065,19 @@ def make_stage3() -> list[Path]:
 
 
 def make_stage4() -> list[Path]:
-    print("  Stage 4: no Gantt PNG (use Intel Trace Analyzer on STF).")
-    fig_dir = TC_ROOT / "stage4-idlewave/figures"
-    fig_dir.mkdir(parents=True, exist_ok=True)
-    meas_tsv = TC_ROOT / "stage4-idlewave/results/measured/stage4-measured.tsv"
-    log_source("measured TSV (O3)", meas_tsv)
-    meas = parse_measured_tsv(meas_tsv)
-    labels, meas_rows, sim_w, dummy = [], [], [], []
-    csv_rows = []
-    for cfg, lab, stem in (
-        ("icx", "ICX idlewave\n(2 nodes, 72 ranks)", "stream-triad-idlewave"),
-        ("spr", "SPR idlewave\n(2 nodes, 104 ranks)", "stream-triad-idlewave-spr"),
-    ):
-        m = meas.get(cfg)
-        sim_dir = TC_ROOT / f"stage4-idlewave/results/simulated/{cfg}"
-        s = sim_wall(sim_dir)
-        log_source(f"sim-O3 {cfg}", sim_dir / "slurm-discostic-pass2.out")
-        if not m or s is None:
-            print(f"  skip {cfg}: missing base data")
-            continue
-        labels.append(lab)
-        meas_rows.append(m)
-        sim_w.append(s)
-        dummy.append(None)
-        csv_rows.append(csv_row(cfg, m["wall_s"], s, m, _stream_rates(m, s)))
-        print(f"  stage4 {cfg}: meas={m['wall_s']:.3f} sim={s:.3f}")
+    print("  Stage 4: idle-wave figures from step timing logs and the simulator .dms.")
+    script = TC_ROOT / "stage4-idlewave/analyze_idlewave.py"
+    subprocess.run([sys.executable, str(script)], check=True)
     paths: list[Path] = []
-    if labels:
-        paths.extend(emit_metric_set(fig_dir, "stage4", labels, meas_rows, sim_w, dummy, "Stage 4", include_o1=False))
-        write_metric_csv(fig_dir / "stage4_metrics.csv", csv_rows, CSV_HEADER)
-        paths.append(fig_dir / "stage4_metrics.csv")
+    for case in ("icx", "spr"):
+        fig_dir = TC_ROOT / f"stage4-idlewave/figures/{case}"
+        paths.extend([
+            fig_dir / "stage4-wait-heatmap.png",
+            fig_dir / "stage4-wavefront.png",
+            fig_dir / "stage4-decay.png",
+            fig_dir / "stage4-timeline.png",
+            fig_dir / "stage4_wave.csv",
+        ])
     for label, path in (
         ("STF measured ICX", TC_ROOT / "stage4-idlewave/results/measured-trace/icx/stream-triad-idlewave-measured.single.stf"),
         ("STF measured SPR", TC_ROOT / "stage4-idlewave/results/measured-trace/spr/stream-triad-idlewave-spr-measured.single.stf"),
@@ -1300,7 +1284,7 @@ def main() -> int:
             (1, "stage1-ecm-modeling/figures", ["stage1-ecm-breakdown.png"]),
             (2, "stage2-single-timestep/figures", ["stage2-wall.png", "stage2-gflops.png", "stage2-gb.png"]),
             (3, "stage3-multi-timestep/figures", ["stage3-wall.png", "stage3-gflops.png", "stage3-gb.png"]),
-            (4, "stage4-idlewave/figures", ["stage4-wall.png", "stage4-gflops.png", "stage4-gb.png"]),
+            (4, "stage4-idlewave/figures/icx", ["stage4-wait-heatmap.png", "stage4-wavefront.png", "stage4-decay.png", "stage4-timeline.png"]),
             (5, "stage5-scaling/figures", [
                 "stage5-icx-wall.png", "stage5-spr-wall.png",
                 "stage5-icx-gflops.png", "stage5-spr-gflops.png",

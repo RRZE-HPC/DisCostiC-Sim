@@ -89,7 +89,37 @@ Rates in [`../metrics.py`](../metrics.py) use that same wall (not LIKWID counter
 
 `-O1` has its own measured and simulated jobs. `figures-o1/` scores those walls the same way and records `wall_err_o1_pct` and `rate_err_o1_pct` beside the `-O3` columns.
 
-The measured STREAM benchmark does not inject an idle-wave delay. The stage-4 simulation sets `idlewave=1` on rank 4 at timestep 5. The measured stage-4 trace is the undelayed ring. Chain checks for stages 2–4 require the simulation `{stem}.single.stf`. Stage 5 attempts the conversion and may continue if `otf2-to-stf` warns on a large trace.
+## Stage 4 idle wave
+
+Stage 4 compares one injected delay in the measured STREAM run and in the DisCostiC simulation. It does not score wall time, GFlop/s, or GB/s.
+
+The delayed rank is 36 on ICX (72 ranks, 80 steps) and 52 on SPR (104 ranks, 90 steps). The delay is injected at step 10, after that step's STREAM triad and before the halo. The delayed rank keeps doing extra STREAM triads until the injected time is at least 25 times its own median STREAM time over steps 0–9. `STREAM_IDLEWAVE_MULT=25` keeps that meaning. The job log records the target, the achieved `t_injected`, the number of extra triads, and how long the first 25 extra triads took. On this memory-bound kernel those 25 triads take less than 25 times the normal STREAM time, because the other ranks are waiting and the delayed rank has the memory bus to itself.
+
+The simulation sets `idlewave=1`, `which_rank`, and `at_timestep=10`. DisCostiC adds a delay of 25 times the first compute operation. `number_of_processes` is 72 or 104; the MPI world is one larger and the coordinator is overcommitted.
+
+Per rank and step, `t_comp` is the STREAM time, `t_injected` is the extra STREAM time on the delayed rank at step 10, and `t_wait` is the halo time. A rank is on the wave when `t_wait` exceeds 20% of that run's injected delay. `stage4_wave.csv` records the injected delay, wave speed, ranks reached, the step where the front falls below the threshold, extra runtime, the wait at the farthest-reached rank in each direction divided by the injected delay, and the distance at which peak wait first drops below 50% of the injected delay.
+
+Figures, under `stage4-idlewave/figures/icx/` and `figures/spr/`:
+
+- `stage4-wait-heatmap.png`: waiting time by rank and step, measured beside simulated.
+- `stage4-wavefront.png`: front distance from the delayed rank versus step.
+- `stage4-decay.png`: peak wait versus distance from the delayed rank, with the 50% lines.
+- `stage4-decay-normalised.png`: the same waits divided by that side's injected delay.
+- `stage4-timeline.png`: compute, injected work, and waiting. Each rank starts at time 0 because every rank leaves an `MPI_Barrier` immediately before step 0. `MPI_WTIME_IS_GLOBAL` is 1 on this Intel MPI, but logged `MPI_Wtime` start times are not used: they are not compared across ranks. The ICX timeline runs through step 42 so the spontaneous wave is visible.
+
+Main result, from `stage4_wave.csv` of the traced run. With the same injected delay, wave speed and reach agree between measurement and simulation. Extra total runtime does not. On ICX the traced extra runtime is 0.102 s, 2.6% of the 3.905 s delay (the untraced run was 0.488 s, 12.5% of 3.918 s). The simulated extra runtime is 0.814 s, 22.3% of the 3.646 s delay. On SPR the traced extra runtime is 0.027 s, 1.0% of the 2.792 s delay (untraced 0.058 s, 2.1% of 2.786 s). The simulated extra runtime is 1.263 s, 44.9% of the 2.812 s delay. Ranks recovering from the wait get more memory bandwidth. The model does not include that.
+
+Wave metrics use only the front connected to the delayed rank at step 10. On the traced ICX rerun that front reaches 71 ranks at 1 rank/step and falls below the threshold on step 46, the same step as the simulation. The farthest traced wait is 2.446 s, 0.626 of the delay (the previous traced run, with a stall on the front, was 3.949 s, 1.001 of the delay; the untraced farthest wait was 2.422 s, 0.618). SPR has no spontaneous stall: farthest waits are 0.622 s and 0.600 s, 0.223 and 0.215 of the delay, and the front-passing wait drops below 50% at distance 27. Speed, reach and decay are the comparison; the extra-runtime share is indicative (traced ICX 2.6% and SPR 1.0%, untraced ICX 12.5% and SPR 2.1%). Spontaneous 1.6–2.0 s stalls were seen on ranks 19/20 on two different nodes (f0378, f0563).
+
+The measured kernel and `STREAM_FILE` both use a periodic two-way halo. Chain checks for stages 2–4 require the simulation `{stem}.single.stf`. Stage 5 attempts the conversion and may continue if `otf2-to-stf` warns on a large trace.
+
+```bash
+module load intel-itac/2022.4.0
+traceanalyzer stage4-idlewave/results/simulated/icx/stream-triad-idlewave.single.stf
+traceanalyzer stage4-idlewave/results/measured-trace/icx/stream-triad-idlewave-measured.single.stf
+traceanalyzer stage4-idlewave/results/simulated/spr/stream-triad-idlewave-spr.single.stf
+traceanalyzer stage4-idlewave/results/measured-trace/spr/stream-triad-idlewave-spr-measured.single.stf
+```
 
 Stage 5 measured SPR jobs that hold the large triad (1-node strong, and every weak size) request 200 GB.
 
@@ -121,8 +151,8 @@ Built-in ECM tables are used only if those files are missing. `T_ECM = max(T_com
 | `stage2-single-timestep/figures-o1/stage2-{wall,gflops,gb}.png`, `stage2_data.csv` | `-O3` TSV and `measured-o1/stage2-measured-1.tsv` | `simulated/` and `simulated-o1/` pass-2 |
 | `stage3-multi-timestep/figures/stage3-{wall,gflops,gb}.png`, `stage3_data.csv` | `stage3-measured.tsv` | `simulated/<cfg>/slurm-discostic-pass2.out` |
 | `stage3-multi-timestep/figures-o1/stage3-{wall,gflops,gb}.png`, `stage3_data.csv` | `-O3` TSV and `measured-o1/stage3-measured.tsv` | `simulated/` and `simulated-o1/` pass-2 |
-| `stage4-idlewave/figures/stage4-{wall,gflops,gb}.png`, `stage4_metrics.csv` | `stage4-measured.tsv` (last `icx` and `spr` rows) | `simulated/{icx,spr}/slurm-discostic-pass2.out` |
+| `stage4-idlewave/figures/{icx,spr}/stage4-{wait-heatmap,wavefront,decay,decay-normalised,timeline}.png`, `stage4_wave.csv` | `results/measured-trace/{icx,spr}/step_timing.csv` | `results/simulated/{icx,spr}/step_timing.csv` from the `.dms` |
 | Stage 4 traces | `measured-trace/{icx,spr}/*-measured.single.stf` | `simulated/{icx,spr}/*.single.stf` |
 | `stage5-scaling/figures/stage5-{icx,spr}-{wall,gflops,gb,efficiency}.png`, `stage5_scaling_wall.csv` | `stage5-measured.tsv` | `simulated/{strong,weak}-{icx,spr}-<N>node/slurm-discostic-pass2.out` |
 
-Stage 5 also writes one PNG per series (`stage5-{strong,weak}-{icx,spr}-<metric>.png`). Stage 2 and 3 likewise write per-platform PNGs. CSV columns include `wall_err_pct` and `rate_err_pct`. Stage 4 has no Gantt chart; open the STF files in Intel Trace Analyzer.
+Stage 5 also writes one PNG per series (`stage5-{strong,weak}-{icx,spr}-<metric>.png`). Stage 2 and 3 likewise write per-platform PNGs. CSV columns include `wall_err_pct` and `rate_err_pct`. Stage 4 writes the idle-wave figures above; the STF files open in Intel Trace Analyzer.

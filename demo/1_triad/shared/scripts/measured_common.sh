@@ -96,30 +96,32 @@ _measured_harvest_stf() {
     shift 3
     local dir stf dest
     dest="${prefix}/${stf_stem}.single.stf"
+    local newest="" newest_m=0 m
     for dir in "${prefix}" "$@"; do
         [ -n "${dir}" ] && [ -d "${dir}" ] || continue
         for stf in \
-            "${dir}/${stf_stem}.single.stf" \
-            "${dir}/${stf_stem}.stf" \
             "${dir}/${stf_stem}" \
-            "${dir}/${bin_stem}.single.stf" \
+            "${dir}/${stf_stem}.stf" \
+            "${dir}/${stf_stem}.single.stf" \
+            "${dir}/${bin_stem}" \
             "${dir}/${bin_stem}.stf" \
-            "${dir}/${bin_stem}"; do
+            "${dir}/${bin_stem}.single.stf"; do
             if [ -f "${stf}" ] && [ "$(wc -c < "${stf}" | tr -d ' ')" -ge 50 ]; then
-                if [ "${stf}" != "${dest}" ]; then
-                    cp -f "${stf}" "${dest}"
-                    if [ "${dir}" != "${prefix}" ]; then
-                        mv -f "${dir}/${bin_stem}".stf* "${prefix}/" 2>/dev/null || true
-                        if [ -f "${dir}/${bin_stem}" ]; then
-                            mv -f "${dir}/${bin_stem}" "${prefix}/" 2>/dev/null || true
-                        fi
-                    fi
+                m=$(stat -c '%Y' "${stf}")
+                if [ -z "${newest}" ] || [ "${m}" -gt "${newest_m}" ]; then
+                    newest="${stf}"
+                    newest_m="${m}"
                 fi
-                echo "STF ready: ${dest}"
-                return 0
             fi
         done
     done
+    if [ -n "${newest}" ]; then
+        if [ "${newest}" != "${dest}" ]; then
+            cp -f "${newest}" "${dest}"
+        fi
+        echo "STF ready: ${dest}"
+        return 0
+    fi
     return 1
 }
 

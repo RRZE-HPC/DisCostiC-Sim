@@ -34,4 +34,10 @@ if ! command -v otf2-to-stf >/dev/null 2>&1; then
     echo "ERROR: otf2-to-stf not on PATH (load intel-itac)" >&2
     exit 1
 fi
-"${PY}" "${SCRIPT_DIR}/events2stf.py" -i "${IN}" -o "${OUT}"
+STEP_TIMING=""
+if [ -f "${3:-}" ]; then
+    STEP_TIMING=$3
+elif [ -f "$(dirname "${IN}")/step_timing.csv" ]; then
+    STEP_TIMING="$(dirname "${IN}")/step_timing.csv"
+fi
+"${PY}" "${SCRIPT_DIR}/events2stf.py" -i "${IN}" -o "${OUT}" ${STEP_TIMING:+--step-timing "${STEP_TIMING}"}

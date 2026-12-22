@@ -6,6 +6,10 @@
 #include <fstream>
 #include <iomanip>
 #include <string>
+#include <cstdlib>
+#include <vector>
+#include <algorithm>
+#include <iostream>
 #include "json.hpp"
 
 using json = nlohmann::json;
@@ -228,8 +232,48 @@ int main(int argc, char *argv[]) {
 
     //std::cout << "Start of original Iterations" << std::endl;
 
+    /* RTOF_IDLEWAVE_RANK/STEP/MULT: rank R at repetition S keeps doing extra
+       ray traces until the injected time reaches MULT times that rank's median
+       first-frame RT time over the earlier repetitions. Off unless all three
+       are set. RTOF_IDLEWAVE_TARGET_S, if set and positive, replaces that
+       target with a fixed time in seconds. One repetition is one simulator
+       timestep. */
+    int idle_rank = -1, idle_step = -1, idle_mult = 0;
+    double idle_target_override = 0.0;
+    {
+        const char *env_rank = std::getenv("RTOF_IDLEWAVE_RANK");
+        const char *env_step = std::getenv("RTOF_IDLEWAVE_STEP");
+        const char *env_mult = std::getenv("RTOF_IDLEWAVE_MULT");
+        const char *env_target = std::getenv("RTOF_IDLEWAVE_TARGET_S");
+        if (env_rank && env_step && env_mult) {
+            idle_rank = std::atoi(env_rank);
+            idle_step = std::atoi(env_step);
+            idle_mult = std::atoi(env_mult);
+        }
+        if (env_target && env_target[0])
+            idle_target_override = std::atof(env_target);
+    }
+    const char *timing_path = std::getenv("RTOF_STEP_TIMING");
+    const int timing = timing_path && timing_path[0];
+    std::vector<double> log_comp, log_inj, log_wait;
+    std::vector<double> settle;
+    const char *frame_path = std::getenv("RTOF_FRAME_TIMING");
+    const int frame_timing = frame_path && frame_path[0];
+    std::vector<double> log_rt, log_of;
+    if (timing) {
+        log_comp.assign(numReps, 0.0);
+        log_inj.assign(numReps, 0.0);
+        log_wait.assign(numReps, 0.0);
+    }
+    if (frame_timing) {
+        log_rt.assign(numReps * 8, 0.0);
+        log_of.assign(numReps * 8, 0.0);
+    }
+
     for (size_t rep = 0; rep < numReps; ++rep) {
-        auto startRepsTime = std::chrono::steady_clock::now(); 
+        auto startRepsTime = std::chrono::steady_clock::now();
+        double step_comp = 0.0, step_inj = 0.0;
+        double step_t0 = timing ? MPI_Wtime() : 0.0;
         for (size_t tIt = 0; tIt < numTimeSteps + 1; ++tIt) {
             auto t = tStart + tIt * dt + rep * dt * numTimeSteps * numRanks;
 
@@ -248,10 +292,51 @@ int main(int argc, char *argv[]) {
                 timerRT.start();
                 logEvent("RT", 1, mpiRank, rep, "cq_build_failed");
                 {
+                    double tc0 = (timing || frame_timing || (tIt == 0 && idle_mult > 0 && mpiRank == idle_rank && static_cast<int>(rep) < idle_step)) ? MPI_Wtime() : 0.0;
                     createImage(nxRT, nyRT, t, imgRT);
+                    double tc1 = (timing || frame_timing || (tIt == 0 && idle_mult > 0 && mpiRank == idle_rank && static_cast<int>(rep) < idle_step)) ? MPI_Wtime() : 0.0;
+                    if (timing)
+                        step_comp += tc1 - tc0;
+                    if (frame_timing && tIt < 8)
+                        log_rt[rep * 8 + tIt] = tc1 - tc0;
+                    if (tIt == 0 && idle_mult > 0 && mpiRank == idle_rank && static_cast<int>(rep) < idle_step)
+                        settle.push_back(tc1 - tc0);
                 }
                 logEvent("RT", 0, mpiRank, rep, "cq_build_failed");
                 timerRT.stop();
+
+                if (tIt == 0 && idle_mult > 0 && mpiRank == idle_rank && static_cast<int>(rep) == idle_step) {
+                    if (settle.empty()) {
+                        std::cerr << "idlewave_delay ERROR: no settling samples" << std::endl;
+                        MPI_Abort(MPI_COMM_WORLD, 1);
+                    }
+                    std::vector<double> sorted = settle;
+                    std::sort(sorted.begin(), sorted.end());
+                    double median = (sorted.size() % 2) ? sorted[sorted.size() / 2]
+                        : 0.5 * (sorted[sorted.size() / 2 - 1] + sorted[sorted.size() / 2]);
+                    double target = idle_target_override > 0.0
+                        ? idle_target_override
+                        : static_cast<double>(idle_mult) * median;
+                    double tinj0 = MPI_Wtime();
+                    double first25 = -1.0;
+                    int extra = 0;
+                    do {
+                        createImage(nxRT, nyRT, t, imgRT);
+                        ++extra;
+                        if (extra == 25)
+                            first25 = MPI_Wtime() - tinj0;
+                    } while ((MPI_Wtime() - tinj0) < target && extra < 1000000);
+                    double achieved = MPI_Wtime() - tinj0;
+                    std::cout << "idlewave_delay rank=" << mpiRank
+                              << " step=" << rep
+                              << " median_first_comp_s=" << median
+                              << " target_s=" << target
+                              << " achieved_s=" << achieved
+                              << " extra_ops=" << extra
+                              << " first25_s=" << first25 << std::endl;
+                    if (timing)
+                        step_inj = achieved;
+                }
             }
 
             if (numRanks > 1 && 0 == tIt && !(0 == mpiRank && 0 == rep)) {
@@ -267,8 +352,11 @@ int main(int argc, char *argv[]) {
 
             timerMap.start();
             {
+                double tc0 = timing ? MPI_Wtime() : 0.0;
                 mapImageToDouble(nxOF, nyOF, nxRT, imgRT, imgOF_1, supersampling);
                 std::swap(imgOF_0, imgOF_1);
+                if (timing)
+                    step_comp += MPI_Wtime() - tc0;
             }
             timerMap.stop();
 
@@ -276,6 +364,7 @@ int main(int argc, char *argv[]) {
                 timerOF.start();
                 logEvent("OF", 1, mpiRank, rep, "cq_build_running");
                 {
+                    double tc0 = (timing || frame_timing) ? MPI_Wtime() : 0.0;
                     initGradientsAndRHS(nxOF, nyOF, dt, imgOF_0, imgOF_1, mgIxIx[numLevels - 1], mgIxIy[numLevels - 1], mgIyIy[numLevels - 1], mgRhsU[numLevels - 1], mgRhsV[numLevels - 1]);
                     for (auto level = numLevels - 1; level >= 1; --level)
                         coarsenOperator((1u << (level - 1)) + 2, (1u << (level - 1)) + 2, (1u << level) + 2, (1u << level) + 2,
@@ -294,6 +383,11 @@ int main(int argc, char *argv[]) {
 //                                   mgIxIx[numLevels - 1], mgIxIy[numLevels - 1], mgIyIy[numLevels - 1],
 //                                   mgRhsU[numLevels - 1], mgRhsV[numLevels - 1]);
 //                std::cout << "Residual before / after " << mgIterations << " : " << initRes << " / " << res << std::endl;
+                    double tc1 = (timing || frame_timing) ? MPI_Wtime() : 0.0;
+                    if (timing)
+                        step_comp += tc1 - tc0;
+                    if (frame_timing && tIt < 8)
+                        log_of[rep * 8 + tIt] = tc1 - tc0;
                 }
                 logEvent("OF", 0, mpiRank, rep, "cq_build_running");
                 timerOF.stop();
@@ -326,6 +420,12 @@ int main(int argc, char *argv[]) {
         auto endRepsTime = std::chrono::steady_clock::now();
         std::chrono::duration<double> duration = endRepsTime - startRepsTime;
         double timeperIter = duration.count();
+        if (timing) {
+            double step_t1 = MPI_Wtime();
+            log_comp[rep] = step_comp;
+            log_inj[rep] = step_inj;
+            log_wait[rep] = (step_t1 - step_t0) - step_comp - step_inj;
+        }
         for (int rank = 0; rank < numRanks; ++rank) {
             if (mpiRank == rank)
                 fprintf(stdout, "%d,%d,%.6f,%.6f\n", mpiRank, rep, timeperIter, 1.0/timeperIter);
@@ -333,6 +433,66 @@ int main(int argc, char *argv[]) {
                 //std::cout << mpiRank << "," << rep << "," << timeperIter << "," << 1.0/timeperIter << std::endl;
         }
 
+    }
+
+    if (timing) {
+        std::vector<double> local(numReps * 3);
+        for (size_t s = 0; s < numReps; ++s) {
+            local[3 * s + 0] = log_comp[s];
+            local[3 * s + 1] = log_inj[s];
+            local[3 * s + 2] = log_wait[s];
+        }
+        std::vector<double> all;
+        if (mpiRank == 0)
+            all.resize(static_cast<size_t>(numRanks) * numReps * 3);
+        MPI_Gather(local.data(), static_cast<int>(numReps * 3), MPI_DOUBLE,
+                   mpiRank == 0 ? all.data() : nullptr,
+                   static_cast<int>(numReps * 3), MPI_DOUBLE, 0, MPI_COMM_WORLD);
+        if (mpiRank == 0) {
+            std::ofstream fp(timing_path);
+            fp << "rank,step,t_comp,t_injected,t_wait\n";
+            fp << std::scientific;
+            fp.precision(9);
+            for (int r = 0; r < numRanks; ++r) {
+                for (size_t s = 0; s < numReps; ++s) {
+                    size_t idx = (static_cast<size_t>(r) * numReps + s) * 3;
+                    fp << r << "," << s << "," << all[idx] << "," << all[idx + 1] << "," << all[idx + 2] << "\n";
+                }
+            }
+        }
+    }
+
+    if (frame_timing) {
+        const int nslot = 8;
+        std::vector<double> local(static_cast<size_t>(numReps) * nslot * 2);
+        for (size_t s = 0; s < numReps; ++s) {
+            for (int f = 0; f < nslot; ++f) {
+                local[(s * nslot + f) * 2 + 0] = log_rt[s * 8 + f];
+                local[(s * nslot + f) * 2 + 1] = log_of[s * 8 + f];
+            }
+        }
+        std::vector<double> all;
+        if (mpiRank == 0)
+            all.resize(static_cast<size_t>(numRanks) * numReps * nslot * 2);
+        MPI_Gather(local.data(), static_cast<int>(local.size()), MPI_DOUBLE,
+                   mpiRank == 0 ? all.data() : nullptr,
+                   static_cast<int>(local.size()), MPI_DOUBLE, 0, MPI_COMM_WORLD);
+        if (mpiRank == 0) {
+            std::ofstream fp(frame_path);
+            fp << "rank,step,frame,t_rt,t_of\n";
+            fp << std::scientific;
+            fp.precision(9);
+            for (int r = 0; r < numRanks; ++r) {
+                for (size_t s = 0; s < numReps; ++s) {
+                    for (int f = 0; f < nslot; ++f) {
+                        size_t idx = ((static_cast<size_t>(r) * numReps + s) * nslot + f) * 2;
+                        if (all[idx] == 0.0 && all[idx + 1] == 0.0)
+                            continue;
+                        fp << r << "," << s << "," << f << "," << all[idx] << "," << all[idx + 1] << "\n";
+                    }
+                }
+            }
+        }
     }
 
     closeTraceFile(mpiRank);

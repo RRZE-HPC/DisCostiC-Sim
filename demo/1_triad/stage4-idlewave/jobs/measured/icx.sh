@@ -25,12 +25,18 @@ module load intel/2023.2.1 intelmpi/2021.16.0 2>/dev/null || module load intel/2
 source "${REPO_ROOT}/shared/scripts/measured_common.sh"
 export MEASURED_CPU_FREQ=2400000-2400000:performance
 measured_benchmark_prepare
+echo "benchmark sha256 $(sha256sum "${MEASURED_BENCH_BIN}" | awk '{print $1}')  ${MEASURED_BENCH_BIN}"
+# delay = 25 x the delayed rank's median first-compute time (steps 0-9)
+export STREAM_IDLEWAVE_RANK=36
+export STREAM_IDLEWAVE_STEP=10
+export STREAM_IDLEWAVE_MULT=25
+export STREAM_STEP_TIMING="${CASE_OUT}/step_timing.csv"
 TSV="${OUT}/stage4-measured.tsv"
 FRAG="${OUT}/tsv_fragments/job_${SLURM_JOB_ID}.tsv"
 OUTFILE="${CASE_OUT}/icx.out"
 # Match stage4 idlewave config scale (N / timesteps) on full dual-socket ICX.
 N_TOTAL=2000000000
-NTIMES=45
+NTIMES=80
 NPROCS=72
 measured_srun_to_file "${NPROCS}" "${N_TOTAL}" "${NTIMES}" "${OUTFILE}"
 line=$(grep '^wall_seconds=' "${OUTFILE}" | tail -1)

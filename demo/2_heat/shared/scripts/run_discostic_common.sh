@@ -157,6 +157,12 @@ if [ ! -x "${ROOT}/discostic" ]; then
     echo "ERROR: discostic binary missing after build" >&2
     exit 1
 fi
+P2P_LINK=$(readlink "${ROOT}/test/P2P.hpp" || true)
+echo "discostic kernel: test/P2P.hpp -> ${P2P_LINK} (expected ${FILENAME}.hpp)"
+if [ "${P2P_LINK}" != "${FILENAME}.hpp" ]; then
+    echo "ERROR: discostic was not built with ${FILENAME}.hpp" >&2
+    exit 1
+fi
 
 _pre_generate_ecm_cfg() {
     local arch pmodel cpred compiler_flags_raw

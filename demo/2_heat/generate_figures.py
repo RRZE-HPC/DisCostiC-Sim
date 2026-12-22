@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import csv
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -894,36 +895,20 @@ def make_stage3() -> list[Path]:
 
 
 def make_stage4() -> list[Path]:
-    print("  Stage 4: no Gantt PNG (use Intel Trace Analyzer on STF).")
+    print("  Stage 4: idle-wave figures from step timing logs and the simulator .dms.")
+    script = TC_ROOT / "stage4-idlewave/analyze_idlewave.py"
+    subprocess.run([sys.executable, str(script)], check=True)
     fig_dir = TC_ROOT / "stage4-idlewave/figures"
-    fig_pen = TC_ROOT / "stage4-idlewave/figures-penalty"
-    fig_dir.mkdir(parents=True, exist_ok=True)
-    meas = parse_measured_tsv(TC_ROOT / "stage4-idlewave/results/measured/stage4-measured.tsv")
-    s = sim_wall(TC_ROOT / "stage4-idlewave/results/simulated/icx")
-    p = sim_wall(TC_ROOT / "stage4-idlewave/results/simulated-penalty/icx")
-    m = meas.get("icx")
-    paths: list[Path] = []
-    if m and s is not None:
-        paths.extend(
-            emit_metric_set(
-                fig_dir, "stage4", ["ICX idlewave"], [m], [s], [p], "Stage 4", include_penalty=False
-            )
-        )
-        write_metric_csv(fig_dir / "stage4_metrics.csv", [csv_row("icx", m["wall_s"], s, m, _heat_rates(m, s))], CSV_HEADER)
-        paths.append(fig_dir / "stage4_metrics.csv")
-        if p is not None:
-            paths.extend(
-                emit_metric_set(
-                    fig_pen, "stage4", ["ICX idlewave"], [m], [s], [p], "Stage 4", include_penalty=True
-                )
-            )
-            write_metric_csv(fig_pen / "stage4_metrics.csv", [csv_row("icx", m["wall_s"], p, m, _heat_rates(m, p))], CSV_HEADER)
-            paths.append(fig_pen / "stage4_metrics.csv")
-        print(f"  stage4: meas={m['wall_s']:.3f} sim={s:.3f}" + (f" pen={p:.3f}" if p else ""))
+    paths = [
+        fig_dir / "stage4-wait-heatmap.png",
+        fig_dir / "stage4-wavefront.png",
+        fig_dir / "stage4-decay.png",
+        fig_dir / "stage4-timeline.png",
+        fig_dir / "stage4_wave.csv",
+    ]
     for label, path in (
         ("STF measured", TC_ROOT / "stage4-idlewave/results/measured-trace/icx/heat-idlewave-measured.single.stf"),
-        ("STF base", TC_ROOT / "stage4-idlewave/results/simulated/icx/heat-idlewave.single.stf"),
-        ("STF penalty", TC_ROOT / "stage4-idlewave/results/simulated-penalty/icx/heat-idlewave-penalty.single.stf"),
+        ("STF sim", TC_ROOT / "stage4-idlewave/results/simulated/icx/heat-idlewave.single.stf"),
     ):
         print(f"  {label}: {path}" + ("  [OK]" if path.is_file() else "  [MISSING]"))
     return paths

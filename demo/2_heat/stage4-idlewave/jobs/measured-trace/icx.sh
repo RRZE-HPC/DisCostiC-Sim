@@ -27,11 +27,14 @@ module load intel/2023.2.1 intelmpi/2021.16.0 2>/dev/null || module load intel/2
 module load intel-itac/2022.4.0 2>/dev/null || module load intel-itac 2>/dev/null || module load itac 2>/dev/null || true
 source "${REPO_ROOT}/shared/scripts/measured_common.sh"
 export MEASURED_CPU_FREQ=2400000-2400000:performance
-# Same idlewave as scoring measured + DisCostiC: 25 extra COMP on rank 4 at timestep 5.
-export HEAT_IDLEWAVE_RANK=4
-export HEAT_IDLEWAVE_STEP=5
+# delay = 25 x the delayed rank's median first-compute time (steps 0-9)
+export HEAT_IDLEWAVE_RANK=36
+export HEAT_IDLEWAVE_STEP=10
 export HEAT_IDLEWAVE_MULT=25
+export HEAT_STEP_TIMING="${CASE_OUT}/step_timing.csv"
+export HEAT_STEP_START="${CASE_OUT}/step_start.csv"
 measured_benchmark_prepare
+echo "benchmark sha256 $(sha256sum "${MEASURED_BENCH_BIN}" | awk '{print $1}')  ${MEASURED_BENCH_BIN}"
 OUTFILE="${CASE_OUT}/icx-trace.out"
-measured_srun_traced 72 92160 16384 45 "${OUTFILE}" "heat-idlewave-measured"
+measured_srun_traced 72 92160 16384 80 "${OUTFILE}" "heat-idlewave-measured"
 echo "Stage 4 measured-trace ICX done: ${CASE_OUT}/heat-idlewave-measured.single.stf"

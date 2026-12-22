@@ -107,15 +107,6 @@ CASES: list[tuple[str, str, str, int, Path, Path, Path]] = [
         TC / "stage3-multi-timestep/results/simulated/icx-tpn1-10000",
         TC / "stage3-multi-timestep/configs-penalty/icx-tpn1-10000.cfg",
     ),
-    (
-        "4",
-        "icx",
-        "icx",
-        45,
-        TC / "stage4-idlewave/results/measured/stage4-measured.tsv",
-        TC / "stage4-idlewave/results/simulated/icx",
-        TC / "stage4-idlewave/configs-penalty/icx-idlewave.cfg",
-    ),
 ]
 for kind in ("strong", "weak"):
     for nodes in (1, 2, 4, 8, 16, 32):

@@ -37,9 +37,7 @@ mkdir -p \
   "${SCRIPT_DIR}/stage4-idlewave/results/measured/icx" \
   "${SCRIPT_DIR}/stage4-idlewave/results/measured-trace/icx" \
   "${SCRIPT_DIR}/stage4-idlewave/results/simulated/icx" \
-  "${SCRIPT_DIR}/stage4-idlewave/results/simulated-penalty/icx" \
   "${SCRIPT_DIR}/stage4-idlewave/figures" \
-  "${SCRIPT_DIR}/stage4-idlewave/figures-penalty" \
   "${SCRIPT_DIR}/stage5-scaling/figures" \
   "${SCRIPT_DIR}/stage5-scaling/figures-penalty" \
   "${SCRIPT_DIR}/stage5-scaling/results/measured" \

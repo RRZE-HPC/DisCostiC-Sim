@@ -130,7 +130,6 @@ STEPS: list[Step] = [
     Step("S3-penalty sim ICX tpn1 100", TC / "stage3-multi-timestep/jobs/simulated-penalty/icx-tpn1-100.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
     Step("S3-penalty sim ICX tpn1 1000", TC / "stage3-multi-timestep/jobs/simulated-penalty/icx-tpn1-1000.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
     Step("S3-penalty sim ICX tpn1 10000", TC / "stage3-multi-timestep/jobs/simulated-penalty/icx-tpn1-10000.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.17),
-    Step("S4-penalty sim ICX idlewave", TC / "stage4-idlewave/jobs/simulated-penalty/icx-idlewave.sh", nodes=1, ntasks=72, mem_gb=130, time_h=0.17),
     Step("S5-penalty sim strong-icx-1node", TC / "stage5-scaling/jobs/simulated-penalty/strong-icx-1node.sh", nodes=1, ntasks=72, mem_gb=130, time_h=0.17),
     Step("S5-penalty sim weak-icx-1node", TC / "stage5-scaling/jobs/simulated-penalty/weak-icx-1node.sh", nodes=1, ntasks=72, mem_gb=130, time_h=0.17),
     Step("S5-penalty sim strong-icx-2node", TC / "stage5-scaling/jobs/simulated-penalty/strong-icx-2node.sh", nodes=2, ntasks=144, mem_gb=130, time_h=0.17),
@@ -366,13 +365,6 @@ VERIFY: dict[str, Callable[[], bool]] = {
         "icx-tpn1-10000",
         TC / "stage3-multi-timestep/results/simulated-penalty/icx-tpn1-10000",
         "icx-tpn1-10000-penalty",
-    ),
-    "S4-penalty sim ICX idlewave": lambda: _verify_penalty_sim(
-        "4",
-        "icx",
-        TC / "stage4-idlewave/results/simulated-penalty/icx",
-        "heat-idlewave-penalty",
-        require_stf=True,
     ),
     "S5-penalty sim strong-icx-1node": lambda: _verify_penalty_sim(
         "5",

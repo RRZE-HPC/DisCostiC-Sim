@@ -77,6 +77,33 @@ Stage 2 keeps the same method as the other demos: 10 untimed warm-up repetitions
 - `RTOF4` scales only the ray-tracing factor with socket occupancy. Isend and Irecv both use `Nsteps × 8` bytes.
 - Simulations in stages 2–5 require `{chromevizfilename}.single.stf` (`otf2-to-stf` inside the job; the job fails if conversion fails). The measured stage-4 trace is a separate job (`jobs/measured-trace/icx.sh`) and does not write the scoring TSV.
 
+## Stage 4 idle wave
+
+Stage 4 compares one injected delay in the measured RT+OF run and in the DisCostiC simulation. It does not score wall time or Mpix/s. The scoring measurement is not traced. The measured trace is a separate job.
+
+The delayed rank is 36, at repetition 10, on 72 ranks and 110 repetitions. After the first ray-trace frame, that rank keeps doing extra ray traces until the injected time is at least 25 times its own median first-frame ray-trace time over repetitions 0–9. `RTOF_IDLEWAVE_MULT=25` keeps that meaning. `RTOF_IDLEWAVE_TARGET_S`, if set, replaces the target with a fixed time in seconds and is off by default. The job log records the target, the achieved `t_injected`, the extra-frame count, and the time for the first 25 extra ray traces. Ray tracing is compute-bound, so those 25 frames take about 25 times the normal first-frame time.
+
+The simulation sets `idlewave=1`, `which_rank=36`, `at_timestep=10`, and `number_of_processes=72`. The MPI world is 73, with the coordinator overcommitted. DisCostiC adds 25 times the first RT operation.
+
+`t_comp` is the ray-trace and optical-flow time in the repetition. `t_injected` is the extra ray-trace time. `t_wait` is the rest of the repetition. A rank is on the wave when `t_wait` exceeds 20% of that run's injected delay. The measured wave travels toward decreasing rank.
+
+Figures in `stage4-idlewave/figures/`: `stage4-wait-heatmap.png`, `stage4-wavefront.png`, `stage4-decay.png`, `stage4-decay-normalised.png`, and `stage4-timeline.png`. Every rank leaves an `MPI_Barrier` immediately before repetition 0, so the timeline starts every rank at time 0. `MPI_WTIME_IS_GLOBAL` is 1 on this Intel MPI; start times are not compared across ranks. `stage4_wave.csv` holds the comparison numbers.
+
+Finding, model split, medians over repetitions 0–9. Measured per-frame times come from the scratch run that logs `RTOF_FRAME_TIMING`; those repetitions are before the delay. Simulated durations are the RT and OF events in `rtof-idlewave.dms`.
+
+| Operation | Measured median | Simulated duration |
+|-----------|----------------:|-------------------:|
+| RT frame | 0.0820 s | 0.0201 s |
+| OF frame | 0.0465 s | 0.0963 s |
+
+The measured first RT frame is about four times the simulated RT duration, and the measured OF frame is about half the simulated OF duration. The simulated idle-wave delay is 25 times the simulated RT duration, 0.503 s, while the measured delay is 2.125 s.
+
+Same-delay check. One untraced measured run used rank 36, repetition 10, 110 repetitions, and `RTOF_IDLEWAVE_TARGET_S=0.503`, the simulated delay. The achieved injected time was 0.572 s. That measured wave travelled 14 ranks at 1 rank/step. The simulation with the same 0.503 s delay did not propagate past the neighbour. The raw output of that check stays outside the repo. Two candidate causes are the RT/OF duration split and the measured blocking receive versus the simulator communication model. This check does not decide between them.
+
+Main result, from `stage4_wave.csv` of the traced run, for the Stage 4 pair with each side's own delay. The traced wave travels at about 1 rank/step, reaches 45 ranks, and falls below the threshold on step 53 (the untraced run reached 37 ranks and fell below the threshold on step 46). The farthest traced front wait is 0.569 s at rank 64, 0.268 of the 2.119 s delay, and it first drops below 50% of the delay at distance 37 (untraced farthest wait 0.464 s at rank 0, 0.219 of 2.125 s, half-decay distance 32). The simulated wave reaches 1 rank and does not travel. Extra runtime is indicative: 0.385 s traced, 18.1% of the 2.119 s delay, and 0.800 s untraced, 37.7% of the 2.125 s delay, against 0.444 s simulated. Speed, reach and decay are the comparison. Rank 8's compute time jumps to 1.870 s at step 69 and starts a spontaneous wave; the untraced run's spontaneous wave was rank 19 at step 64. Spontaneous 1.6–2.0 s stalls were seen on ranks 19/20 on two different nodes (f0378, f0563). Rank 37's wait at repetition 10 is upstream back-pressure.
+
+The measured benchmark and `RTOF4` use the same one-way ring. The measured repetition includes the image map; the simulator timestep is RT and OF.
+
 ```bash
 module load intel-itac/2022.4.0
 traceanalyzer stage4-idlewave/results/simulated/icx/rtof-idlewave.single.stf
@@ -115,7 +142,7 @@ Recorded wall error on ICX, `-O3`:
 
 Node fill uses the socket image at 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 36, 54 and 72 cores. Figures: `stage2-single-timestep/figures/stage2-nodefill-icx-{wall,mpix}.png` and `stage2-nodefill-icx.csv`.
 
-`generate_figures.py` reads the files below. Each metric is its own PNG. Stage 2 draws one panel per platform. Stage 3 draws wall or rate lines with `|% error|` on a second axis. Stage 5 annotates that error on the lines; the y-axis starts at 0 except for efficiency, and node ticks are powers of two. Stage 4 has no Gantt chart.
+`generate_figures.py` reads the files below. Each metric is its own PNG. Stage 2 draws one panel per platform. Stage 3 draws wall or rate lines with `|% error|` on a second axis. Stage 5 annotates that error on the lines; the y-axis starts at 0 except for efficiency, and node ticks are powers of two. Stage 4 writes the idle-wave figures; the STF files open in Intel Trace Analyzer.
 
 Stage 1 ECM terms are read from `nodelevel/configs/RT.cfg` and `nodelevel/configs/OF.cfg`. If either file is missing, the script uses `stage2-single-timestep/results/simulated/icx-socket-1/RT_ecm.cfg` or `OF_ecm.cfg`. With the current tree those copies match the `nodelevel` files. `T_ECM = max(T_comp, data path)`.
 
@@ -124,7 +151,7 @@ Stage 1 ECM terms are read from `nodelevel/configs/RT.cfg` and `nodelevel/config
 | `stage1-ecm-modeling/figures/stage1-ecm-breakdown.png`, `stage1-measured-*.png`, `stage1_ecm_data.csv` | `results/measured/stage1-measured.tsv` | `nodelevel/configs/RT.cfg` and `OF.cfg` |
 | `stage2-single-timestep/figures/stage2-{wall,mpix}.png`, `stage2_data.csv` | `results/measured/stage2-measured-1.tsv` | pass-2 `runtime [s]` |
 | `stage3-multi-timestep/figures/stage3-{wall,mpix}.png`, `stage3_data.csv` | `results/measured/stage3-measured.tsv` | pass-2 `runtime [s]` |
-| `stage4-idlewave/figures/stage4-{wall,mpix}.png`, `stage4_metrics.csv` | last `icx` row of `results/measured/stage4-measured.tsv` | pass-2 `runtime [s]` |
+| `stage4-idlewave/figures/stage4-{wait-heatmap,wavefront,decay,decay-normalised,timeline}.png`, `stage4_wave.csv` | `results/measured-trace/icx/step_timing.csv` | `results/simulated/icx/step_timing.csv` from the `.dms` |
 | Stage 4 traces | `results/measured-trace/icx/rtof-idlewave-measured.single.stf` | `results/simulated/icx/rtof-idlewave.single.stf` |
 | `stage5-scaling/figures/stage5-{wall,mpix,efficiency}.png`, `stage5-{strong,weak}-{wall,mpix,efficiency}.png`, `stage5_scaling_wall.csv` | `results/measured/stage5-measured.tsv` | pass-2 `runtime [s]` |
 

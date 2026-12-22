@@ -268,8 +268,15 @@ def _verify_s4_measured(arch: str) -> bool:
     }[arch]
     if legacy.is_file() and legacy.stat().st_size > 50:
         return True
-    return _bench_out_ok(out / f"{arch}.out", 45) and _tsv_has_config(
-        TC / "stage4-idlewave/results/measured/stage4-measured.tsv", arch
+    ntimes = {"icx": 80, "spr": 90}[arch]
+    timing = out / "step_timing.csv"
+    return (
+        _bench_out_ok(out / f"{arch}.out", ntimes)
+        and timing.is_file()
+        and timing.stat().st_size > 50
+        and _tsv_has_config(
+            TC / "stage4-idlewave/results/measured/stage4-measured.tsv", arch
+        )
     )
 
 

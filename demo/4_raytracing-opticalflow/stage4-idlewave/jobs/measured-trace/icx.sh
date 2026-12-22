@@ -27,6 +27,11 @@ module load intel-itac/2022.4.0 2>/dev/null || module load intel-itac 2>/dev/nul
 source "${REPO_ROOT}/shared/scripts/measured_common.sh"
 export MEASURED_CPU_FREQ=2400000-2400000:performance
 measured_benchmark_prepare
+echo "benchmark sha256 $(sha256sum "${MEASURED_BENCH_BIN}" | awk '{print $1}')  ${MEASURED_BENCH_BIN}"
+export RTOF_IDLEWAVE_RANK=36
+export RTOF_IDLEWAVE_STEP=10
+export RTOF_IDLEWAVE_MULT=25
+export RTOF_STEP_TIMING="${CASE_OUT}/step_timing.csv"
 OUTFILE="${CASE_OUT}/icx-trace.out"
-measured_srun_traced 72 "9 2 10 0.00001 4 45 0 0.625 0.0" "${OUTFILE}" "rtof-idlewave-measured"
+measured_srun_traced 72 "9 2 10 0.00001 4 110 0 0.625 0.0" "${OUTFILE}" "rtof-idlewave-measured"
 echo "Stage 4 measured-trace ICX done: ${CASE_OUT}/rtof-idlewave-measured.single.stf"

@@ -166,6 +166,12 @@ if [ ! -x "${ROOT}/discostic" ]; then
     echo "ERROR: discostic binary missing after build" >&2
     exit 1
 fi
+P2P_LINK=$(readlink "${ROOT}/test/P2P.hpp" || true)
+echo "discostic kernel: test/P2P.hpp -> ${P2P_LINK} (expected ${FILENAME}.hpp)"
+if [ "${P2P_LINK}" != "${FILENAME}.hpp" ]; then
+    echo "ERROR: discostic was not built with ${FILENAME}.hpp" >&2
+    exit 1
+fi
 
 # Pre-generate the ECM cfg from the shell (venv is active here) before launching MPI.
 # Discostic's internal Kerncraft call via system() may fail in the MPI environment if

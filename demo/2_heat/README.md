@@ -55,7 +55,33 @@ Stage 2 sets `number_of_processes` to the measured rank count. The simulation la
 └── run_job_chain.py
 ```
 
-Penalty is simulator-only: `HEAT_FILE.hpp` adds `penalty` nanoseconds to each timestep. Measured jobs are not duplicated. The stage-4 trace job writes `.stf` only and is not the source of `wall_seconds`.
+Penalty is simulator-only: `HEAT_FILE.hpp` adds `penalty` nanoseconds to each timestep. Measured jobs are not duplicated. Stage 4 has no penalty simulation. The stage-4 trace job writes `.stf` only and is not the source of `wall_seconds`.
+
+## Stage 4 idle wave
+
+Stage 4 compares one injected delay in the measured Heat run and in the DisCostiC simulation. It does not score wall time, MLUP/s, GF/s, or GB/s.
+
+The delayed rank is 36, at step 10, on 72 ranks and 80 steps. Before that step's halo exchange, the rank keeps doing extra relaxes until the injected time is at least 25 times its own median relax time over steps 0–9. `HEAT_IDLEWAVE_MULT=25` keeps that meaning. The job log records the target, the achieved `t_injected`, the extra-relax count, and how long the first 25 extra relaxes took. Heat is memory-bound, so those 25 relaxes take less than 25 times the normal relax time.
+
+The simulation sets `idlewave=1`, `which_rank=36`, `at_timestep=10`, and `number_of_processes=72`. The MPI world is 73, with the coordinator overcommitted. DisCostiC adds 25 times the first compute operation.
+
+`t_comp` is the relax time. `t_injected` is the extra relax time. `t_wait` is the time from the end of one relax to the start of the next, excluding the next step's injected relaxes. A rank is on the wave when `t_wait` exceeds 20% of that run's injected delay.
+
+The measured wait appears one step earlier than the simulated wait. The measured benchmark exchanges the halo and then relaxes, so the delayed rank stalls its neighbours on the exchange of the injection step, and that stall is recorded on the previous step. The data are not shifted.
+
+Main result, from `stage4_wave.csv` of the traced run. With the same injected delay, wave speed, reach, and decay agree between measurement and simulation. Extra total runtime does not. The traced extra runtime is 0.062 s, 2.9% of the 2.125 s delay, and the untraced run was 0.036 s, 1.7% of 2.123 s. The simulated extra runtime is 0.461 s, 22.3% of the 2.064 s delay. Speed, reach and decay are the comparison; the extra-runtime share is indicative. Ranks recovering from the wait get more memory bandwidth. The model does not include that.
+
+The injected wave reaches 71 ranks and travels at 1 rank/step. It falls below the threshold on step 45 traced and step 46 simulated. The farthest traced waits are 1.279 s at rank 0 and 1.319 s at rank 71, 0.602 and 0.621 of the delay. The farthest simulated waits are 1.212 s and 1.271 s, 0.587 and 0.616 of the delay. The front-passing wait never drops below 50% of the delay. This run has no spontaneous wave.
+
+Figures in `stage4-idlewave/figures/`: `stage4-wait-heatmap.png`, `stage4-wavefront.png`, `stage4-decay.png`, `stage4-decay-normalised.png`, and `stage4-timeline.png`. When the timing log is on, every rank leaves an `MPI_Barrier` immediately before step 0, so the timeline starts every rank at time 0. `MPI_WTIME_IS_GLOBAL` is 1 on this Intel MPI. Logged start times are kept only for debugging and are not compared across ranks.
+
+The measured kernel and `HEAT_FILE` use the same open chain. The order differs: the measurement exchanges and then relaxes; the simulator kernel computes and then exchanges.
+
+```bash
+module load intel-itac/2022.4.0
+traceanalyzer stage4-idlewave/results/simulated/icx/heat-idlewave.single.stf
+traceanalyzer stage4-idlewave/results/measured-trace/icx/heat-idlewave-measured.single.stf
+```
 
 ## Run
 
@@ -111,7 +137,7 @@ A negative penalty means the base simulation was slower than the measurement. Ch
 
 Stage 1 ECM terms come from `stage2-single-timestep/results/simulated/icx-socket-1/HEAT_FILE_ecm.cfg`, then the stage-3 copy of that file, then `nodelevel/configs/HEAT_FILE.cfg`. A built-in fallback is used only if none of those files exist. `T_ECM = max(T_comp, data path)`.
 
-`figures/` is measured versus the base simulation. `figures-penalty/` adds the penalty simulation on calibrated cases and omits it otherwise. Stage 2 draws one panel per platform (simulation, measurement, and an error box). Stage 3 draws wall or rate lines with `|% error|` on a second axis. Stage 5 annotates that error on the lines. Y-axes start at 0 except efficiency. Stage 4 has no Gantt chart; open the STF files in Intel Trace Analyzer.
+`figures/` is measured versus the base simulation. `figures-penalty/` adds the penalty simulation on calibrated cases and omits it otherwise. Stage 2 draws one panel per platform (simulation, measurement, and an error box). Stage 3 draws wall or rate lines with `|% error|` on a second axis. Stage 5 annotates that error on the lines. Y-axes start at 0 except efficiency. Stage 4 writes the idle-wave figures; the STF files open in Intel Trace Analyzer.
 
 | Output | Measured | Simulated |
 |--------|----------|-----------|
@@ -120,9 +146,8 @@ Stage 1 ECM terms come from `stage2-single-timestep/results/simulated/icx-socket
 | `stage2-single-timestep/figures-penalty/stage2-{wall,mlup,gf,gb}.png`, `stage2_data.csv` | same TSV | base pass-2, plus `results/simulated-penalty/<cfg>/` when present |
 | `stage3-multi-timestep/figures/stage3-{wall,mlup,gf,gb}.png`, `stage3_data.csv` | `results/measured/stage3-measured.tsv` | `results/simulated/<cfg>/` |
 | `stage3-multi-timestep/figures-penalty/stage3-{wall,mlup,gf,gb}.png`, `stage3_data.csv` | same TSV | base pass-2 plus `results/simulated-penalty/` |
-| `stage4-idlewave/figures/stage4-{wall,mlup,gf,gb}.png`, `stage4_metrics.csv` | `results/measured/stage4-measured.tsv` (last `icx` row) | `results/simulated/icx/` |
-| `stage4-idlewave/figures-penalty/stage4-{wall,mlup,gf,gb}.png`, `stage4_metrics.csv` | same TSV | base plus `results/simulated-penalty/icx/` |
-| Stage 4 traces | `results/measured-trace/icx/heat-idlewave-measured.single.stf` | `results/simulated/icx/heat-idlewave.single.stf` and `results/simulated-penalty/icx/heat-idlewave-penalty.single.stf` |
+| `stage4-idlewave/figures/stage4-{wait-heatmap,wavefront,decay,decay-normalised,timeline}.png`, `stage4_wave.csv` | `results/measured-trace/icx/step_timing.csv` | `results/simulated/icx/step_timing.csv` from the `.dms` |
+| Stage 4 traces | `results/measured-trace/icx/heat-idlewave-measured.single.stf` | `results/simulated/icx/heat-idlewave.single.stf` |
 | `stage5-scaling/figures/stage5-{wall,mlup,gf,gb,efficiency}.png`, `stage5-{strong,weak}-{wall,mlup,gf,gb,efficiency}.png`, `stage5_scaling_wall.csv` | `results/measured/stage5-measured.tsv` | `results/simulated/<name>/` |
 | `stage5-scaling/figures-penalty/stage5-{wall,mlup,gf,gb,efficiency}.png`, `stage5-{strong,weak}-{wall,mlup,gf,gb,efficiency}.png`, `stage5_scaling_wall.csv` | same TSV | base plus `results/simulated-penalty/` |
 

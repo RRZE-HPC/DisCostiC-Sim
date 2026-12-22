@@ -91,6 +91,8 @@ nodelevel/kernels/kerncraft-scratch/
 *.evt
 *.avt
 *.stf
+*.bmp
+*.otf2
 *.cache
 *.prot
 **/results/measured-trace/**/*-measured
