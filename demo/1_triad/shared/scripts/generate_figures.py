@@ -109,7 +109,7 @@ def save_figure(fig, path: Path) -> None:
 
 
 
-def apply_thesis_style() -> None:
+def apply_plot_style() -> None:
     plt.rcParams.update(
         {
             "font.family": "DejaVu Sans",
@@ -198,7 +198,7 @@ def draw_ecm_stack(ax, arch: str, vals: dict, *, subtitle: str = "") -> None:
 
 def make_stage1() -> list[Path]:
     """Stage 1 ECM breakdown plus the -O3 / -O1 comparison."""
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage1-ecm-modeling/figures"
     paths: list[Path] = []
 
@@ -590,7 +590,7 @@ def log_stf(label: str, path: Path) -> None:
 
 
 def make_stage2() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage2-single-timestep/figures"
     fig_o1 = TC_ROOT / "stage2-single-timestep/figures-o1"
     meas_tsv = TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv"
@@ -707,7 +707,7 @@ def make_stage2() -> list[Path]:
 
 def make_nodefill() -> list[Path]:
     """Stage 2 node-fill curves. Problem size stays at the socket size."""
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage2-single-timestep/figures"
     meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv")
     sim_root = TC_ROOT / "stage2-single-timestep/results/simulated"
@@ -930,7 +930,7 @@ def finish_s2_combined(fig, opt: str) -> None:
 
 
 def make_stage3() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage3-multi-timestep/figures"
     fig_o1 = TC_ROOT / "stage3-multi-timestep/figures-o1"
     meas_tsv = TC_ROOT / "stage3-multi-timestep/results/measured/stage3-measured.tsv"
@@ -1089,7 +1089,7 @@ def make_stage4() -> list[Path]:
 
 
 def make_stage5() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage5-scaling/figures"
     meas_tsv = TC_ROOT / "stage5-scaling/results/measured/stage5-measured.tsv"
     log_source("measured TSV (O3)", meas_tsv)

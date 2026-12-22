@@ -67,7 +67,7 @@ CSV_HEADER = [
 ]
 
 
-def apply_thesis_style() -> None:
+def apply_plot_style() -> None:
     plt.rcParams.update(
         {
             "font.family": "DejaVu Sans",
@@ -422,7 +422,7 @@ S2_S4_METRICS = [
 
 
 def make_stage1() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage1-ecm-modeling/figures"
     unlink_stale(fig_dir, ["*of_mpix*", "*rt_mpix*"])
     paths: list[Path] = []
@@ -513,7 +513,7 @@ def make_stage1() -> list[Path]:
 
 
 def make_stage2() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage2-single-timestep/figures"
     unlink_stale(fig_dir, ["stage2-sim-vs-measured*.png", "stage2-wall-error.png", "*of_mpix*", "*rt_mpix*"])
     meas_dir = TC_ROOT / "stage2-single-timestep/results/measured"
@@ -567,7 +567,7 @@ def make_stage2() -> list[Path]:
 
 
 def make_nodefill() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage2-single-timestep/figures"
     meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv")
     sim_root = TC_ROOT / "stage2-single-timestep/results/simulated"
@@ -614,7 +614,7 @@ def make_nodefill() -> list[Path]:
 
 
 def make_stage3() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage3-multi-timestep/figures"
     unlink_stale(
         fig_dir,
@@ -720,7 +720,7 @@ def make_stage4() -> list[Path]:
 
 
 def make_stage5() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage5-scaling/figures"
     unlink_stale(fig_dir, ["stage5-scaling-slowest-rank.png", "stage5-strong-icx.png", "stage5-weak-icx.png", "*of_mpix*", "*rt_mpix*"])
     meas_dir = TC_ROOT / "stage5-scaling/results/measured"

@@ -48,7 +48,7 @@ LEGEND_ERR = "|% error|"
 ECM_HEAT_ICX = {"T_comp": 2.0, "T_RegL1": 2.0, "T_L1L2": 5.0, "T_L2L3": 8.0, "T_L3Mem": 4.1}
 
 
-def apply_thesis_style() -> None:
+def apply_plot_style() -> None:
     plt.rcParams.update(
         {
             "font.family": "DejaVu Sans",
@@ -197,7 +197,7 @@ def parse_measured_tsv(path: Path) -> dict[str, dict]:
 
 
 def make_stage1() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage1-ecm-modeling/figures"
     paths: list[Path] = []
 
@@ -630,7 +630,7 @@ def emit_metric_set(
 
 
 def make_stage2() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage2-single-timestep/figures"
     fig_pen = TC_ROOT / "stage2-single-timestep/figures-penalty"
     meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv")
@@ -737,7 +737,7 @@ def make_stage2() -> list[Path]:
 
 
 def make_nodefill() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage2-single-timestep/figures"
     meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv")
     sim_root = TC_ROOT / "stage2-single-timestep/results/simulated"
@@ -787,7 +787,7 @@ def make_nodefill() -> list[Path]:
 
 
 def make_stage3() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage3-multi-timestep/figures"
     fig_pen = TC_ROOT / "stage3-multi-timestep/figures-penalty"
     meas = parse_measured_tsv(TC_ROOT / "stage3-multi-timestep/results/measured/stage3-measured.tsv")
@@ -915,7 +915,7 @@ def make_stage4() -> list[Path]:
 
 
 def make_stage5() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage5-scaling/figures"
     fig_pen = TC_ROOT / "stage5-scaling/figures-penalty"
     meas = parse_measured_tsv(TC_ROOT / "stage5-scaling/results/measured/stage5-measured.tsv")
