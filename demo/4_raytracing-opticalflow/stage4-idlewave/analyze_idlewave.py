@@ -573,9 +573,11 @@ def analyze(case):
     fig.savefig(figdir / "stage4-timeline.png", dpi=140, bbox_inches="tight")
     plt.close(fig)
 
+    m_speed = front_timing(meas, case, mi)
+    s_speed = front_timing(srows, case, si)
     csv_path = figdir / "stage4_wave.csv"
     with csv_path.open("w", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow([
             "case", "injected_delay_meas_s", "injected_delay_sim_s", "injected_delay_diff_s",
             "wave_speed_meas_ranks_per_step", "wave_speed_sim_ranks_per_step", "wave_speed_diff",
@@ -590,7 +592,17 @@ def analyze(case):
             "half_decay_dist_minus_sim", "half_decay_dist_plus_sim",
             "extra_runtime_over_inject_meas", "extra_runtime_over_inject_sim",
             "threshold_meas_s", "threshold_sim_s",
+            "front_ranks_per_s_meas_higher", "front_ranks_per_s_meas_lower",
+            "front_ranks_per_s_sim_higher", "front_ranks_per_s_sim_lower",
+            "front_steps_per_rank_meas_higher", "front_steps_per_rank_meas_lower",
+            "front_steps_per_rank_sim_higher", "front_steps_per_rank_sim_lower",
         ])
+        def _fmt(pair, key):
+            if not pair:
+                return ""
+            value = pair[key]
+            return "" if value != value else f"{value:.6f}"
+
         w.writerow([
             case["name"], f"{mi:.9e}", f"{si:.9e}", f"{mi-si:.9e}",
             f"{mspeed:.6f}", f"{sspeed:.6f}", f"{mspeed-sspeed:.6f}",
@@ -605,6 +617,10 @@ def analyze(case):
             s_decay["half_minus"], s_decay["half_plus"],
             f"{m_extra/mi:.6f}", f"{s_extra/si:.6f}",
             f"{thr_m:.9e}", f"{thr_s:.9e}",
+            _fmt(m_speed.get("higher"), "ranks_per_s"), _fmt(m_speed.get("lower"), "ranks_per_s"),
+            _fmt(s_speed.get("higher"), "ranks_per_s"), _fmt(s_speed.get("lower"), "ranks_per_s"),
+            _fmt(m_speed.get("higher"), "steps_per_rank"), _fmt(m_speed.get("lower"), "steps_per_rank"),
+            _fmt(s_speed.get("higher"), "steps_per_rank"), _fmt(s_speed.get("lower"), "steps_per_rank"),
         ])
 
     log = parse_delay_log(base / "results/measured" / case["case"] / "slurm.out")
@@ -622,15 +638,369 @@ def analyze(case):
         m_spont=m_spont, s_spont=s_spont,
         mreach_all=len(mreach_all), sreach_all=len(sreach_all),
         mfall_all=mfall_all, sfall_all=sfall_all,
+        meas=meas, sim=srows, m_front=m_speed, s_front=s_speed,
     )
+
+
+# Time origin of the rank-time maps, and the fit window for the front speed.
+COMPARE_XLIM = {
+    "triad-icx": (-1.0, 9.0),
+    "triad-spr": (-1.0, 7.0),
+    "heat-icx": (-1.0, 5.0),
+    "pi-icx": (-1.0, 8.0),
+    "rtof-icx": (-1.0, 10.0),
+}
+_COMP_COLOR = "#2a6db0"
+_INJ_COLOR = "#e8a317"
+_WAIT_COLOR = "#ffffff"
+_PLATFORM_COLOR = {"icx": "#1f77b4", "spr": "#d95f02"}
+_LEGEND_GREY = "#333333"
+
+
+def _by_rank(rows):
+    by = defaultdict(list)
+    for row in rows:
+        by[int(row["rank"])].append(row)
+    for rank in by:
+        by[rank].sort(key=lambda row: int(row["step"]))
+    return by
+
+
+def injection_start(rows, delay):
+    """Time when the delayed rank's extra compute begins. Every rank shares the step-0 barrier."""
+    clock = 0.0
+    for row in _by_rank(rows)[delay]:
+        if int(row["step"]) == 10:
+            return clock + float(row["t_comp"])
+        clock += float(row["t_comp"]) + float(row["t_injected"]) + float(row["t_wait"])
+    return clock
+
+
+def normal_step(rows):
+    """Median compute time over the settling steps, the normal step of the front fit."""
+    samples = [float(row["t_comp"]) for row in rows if int(row["step"]) < 10 and float(row["t_comp"]) > 0]
+    return float(statistics.median(samples)) if samples else float("nan")
+
+
+def direction_of(case, rank):
+    """(name, distance) from the delayed rank. One-way rings use downstream only."""
+    delay, nrank = case["delay"], case["ranks"]
+    if case["oneway"]:
+        # Downstream on these rings is towards lower ranks: 36 -> 35 -> ...
+        distance = (delay - rank) % nrank
+        return None if distance == 0 else ("lower", distance)
+    if case["periodic"]:
+        higher = (rank - delay) % nrank
+        lower = (delay - rank) % nrank
+        if higher == 0:
+            return None
+        if higher <= lower:
+            return ("higher", higher)
+        return ("lower", lower)
+    if rank > delay:
+        return ("higher", rank - delay)
+    if rank < delay:
+        return ("lower", delay - rank)
+    return None
+
+
+def _front_window(distance, heat_measured=False):
+    """Step window of the injected front at this distance, four steps either side."""
+    base = 9 if heat_measured else 10
+    return base + distance - 4, base + distance + 4
+
+
+def _largest_wait(steps, distance=None, heat_measured=False):
+    if distance is None:
+        waits = [float(row["t_wait"]) for row in steps if int(row["step"]) >= 10]
+    else:
+        lo, hi = _front_window(distance, heat_measured)
+        waits = [float(row["t_wait"]) for row in steps if lo <= int(row["step"]) <= hi]
+    return max(waits) if waits else 0.0
+
+
+def _upstream_rank(case):
+    return (case["delay"] + 1) % case["ranks"]
+
+
+def _upstream_wait(rows, case):
+    """Largest wait of the upstream neighbour, the rank whose send the delayed rank blocks."""
+    steps = _by_rank(rows)[_upstream_rank(case)]
+    waits = [float(row["t_wait"]) for row in steps if int(row["step"]) >= 10]
+    return max(waits) if waits else 0.0
+
+
+def _onset(steps, delay_s, origin):
+    """Start of the first post-injection wait that exceeds 25% of the delay, relative to the injection."""
+    clock = 0.0
+    for row in steps:
+        comp = float(row["t_comp"])
+        injected = float(row["t_injected"])
+        wait = float(row["t_wait"])
+        if int(row["step"]) >= 10 and wait > 0.25 * delay_s:
+            return int(row["step"]), clock + comp + injected - origin
+        clock += comp + injected + wait
+    return None, None
+
+
+def front_timing(rows, case, delay_s):
+    """Fit wait-onset time against distance.
+
+    Points need distance >= 2, a largest post-injection wait above 25% of the
+    delay, and an onset step within four steps of one rank per step. That last
+    cut drops a later spontaneous stall from the injected front.
+    """
+    if not delay_s or delay_s != delay_s:
+        return {}
+    grouped = _by_rank(rows)
+    origin = injection_start(rows, case["delay"])
+    step_s = normal_step(rows)
+    points = {"higher": [], "lower": []}
+    for rank, steps in grouped.items():
+        placed = direction_of(case, rank)
+        if placed is None:
+            continue
+        name, distance = placed
+        if case["oneway"] and rank == _upstream_rank(case):
+            continue
+        if distance < 2 or _largest_wait(steps) <= 0.25 * delay_s:
+            continue
+        step, onset = _onset(steps, delay_s, origin)
+        if step is None:
+            continue
+        if abs(step - (10 + distance - 1)) > 4:
+            continue
+        points[name].append((distance, onset))
+    fitted = {}
+    for name, pairs in points.items():
+        if len(pairs) < 2:
+            continue
+        distance = np.array([pair[0] for pair in pairs], dtype=float)
+        onset = np.array([pair[1] for pair in pairs], dtype=float)
+        slope = float(np.polyfit(distance, onset, 1)[0])
+        if slope <= 0:
+            continue
+        fitted[name] = {
+            "ranks_per_s": 1.0 / slope,
+            "steps_per_rank": slope / step_s if step_s else float("nan"),
+        }
+    return fitted
+
+
+def _segments(steps):
+    clock = 0.0
+    pieces = []
+    for row in steps:
+        for key, kind in (("t_comp", "comp"), ("t_injected", "inj"), ("t_wait", "wait")):
+            dur = float(row[key])
+            if dur <= 0:
+                clock += max(dur, 0.0)
+                continue
+            # Sub-millisecond waits are timer noise; draw them as compute.
+            if kind == "wait" and dur < 0.001:
+                kind = "comp"
+            if pieces and pieces[-1][2] == kind and abs(pieces[-1][0] + pieces[-1][1] - clock) < 1e-12:
+                start, prev, _ = pieces[-1]
+                pieces[-1] = (start, prev + dur, kind)
+            else:
+                pieces.append((clock, dur, kind))
+            clock += dur
+    return pieces
+
+
+def _draw_rank_map(ax, rows, case, xlim, title):
+    colors = {"comp": _COMP_COLOR, "inj": _INJ_COLOR, "wait": _WAIT_COLOR}
+    origin = injection_start(rows, case["delay"])
+    nrank = case["ranks"]
+    ax.set_facecolor("white")
+    for rank, steps in _by_rank(rows).items():
+        for start, dur, kind in _segments(steps):
+            left = start - origin
+            if left + dur < xlim[0] or left > xlim[1]:
+                continue
+            ax.barh(
+                rank, dur, left=left, height=1.0, color=colors[kind],
+                linewidth=0, edgecolor="none", align="center",
+            )
+    ax.set_xlim(*xlim)
+    span = xlim[1] - xlim[0]
+    step = 1.0 if span <= 6.0 else 2.0
+    ticks = [xlim[0]]
+    value = 0.0
+    while value < xlim[1] - 1e-9:
+        if value > xlim[0] + 1e-9:
+            ticks.append(value)
+        value += step
+    if abs(ticks[-1] - xlim[1]) > 1e-9:
+        ticks.append(xlim[1])
+    ax.set_xticks(ticks)
+    ax.set_ylim(nrank - 0.5, -0.5)
+    tick = 20 if nrank > 72 else 10
+    ax.set_yticks(list(range(0, nrank, tick)))
+    ax.set_ylabel("MPI rank", fontsize=10)
+    ax.set_xlabel("Time from start of injected delay [s]", fontsize=10)
+    ax.set_title(title, fontsize=11)
+    ax.tick_params(labelsize=9)
+    ax.grid(False)
+
+
+def _idle_series(rows, case, delay_s):
+    series = {"higher": [], "lower": []}
+    for rank, steps in _by_rank(rows).items():
+        placed = direction_of(case, rank)
+        if placed is None:
+            continue
+        name, distance = placed
+        if distance == 0:
+            continue
+        if case["oneway"] and rank == _upstream_rank(case):
+            continue
+        series[name].append((distance, _largest_wait(steps, distance)))
+    return series
+
+
+def _panel_letter(ax, letter):
+    ax.text(
+        -0.14, 1.08, letter, transform=ax.transAxes,
+        fontsize=12, fontweight="bold", va="bottom", ha="left", clip_on=False,
+    )
+
+
+def plot_comparison(bundles, out_path):
+    """One row per platform: measured map, simulated map, idle period vs distance."""
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
+    nrows = len(bundles)
+    figsize = (10.0, 7.0) if nrows > 1 else (10.0, 4.6)
+    fig, axes = plt.subplots(nrows, 3, figsize=figsize, squeeze=False)
+    letters = "abcdef"
+    legend_handles = []
+    for row, bundle in enumerate(bundles):
+        case = bundle["case_meta"]
+        xlim = COMPARE_XLIM[case["name"]]
+        platform = "SPR" if case["case"] == "spr" else "ICX"
+        nrank = case["ranks"]
+        color = _PLATFORM_COLOR[case["case"]]
+        _draw_rank_map(
+            axes[row, 0], bundle["meas"], case, xlim,
+            f"{platform}, {nrank} ranks: measured",
+        )
+        _draw_rank_map(
+            axes[row, 1], bundle["sim"], case, xlim,
+            f"{platform}, {nrank} ranks: simulated",
+        )
+        ax = axes[row, 2]
+        measured = _idle_series(bundle["meas"], case, bundle["mi"])
+        simulated = _idle_series(bundle["sim"], case, bundle["si"])
+        if case["oneway"]:
+            styles = (("lower", "o", "downstream"),)
+        else:
+            styles = (("higher", "o", "higher ranks"), ("lower", "s", "lower ranks"))
+        for name, marker, direction in styles:
+            if measured[name]:
+                xs, ys = zip(*sorted(measured[name]))
+                ax.plot(
+                    xs, ys, linestyle="-", marker=marker, color=color,
+                    markerfacecolor=color, markeredgecolor=color,
+                    markersize=3.5, linewidth=1.2, markevery=4,
+                )
+            if simulated[name]:
+                xs, ys = zip(*sorted(simulated[name]))
+                ax.plot(
+                    xs, ys, linestyle="--", marker=marker, color=color,
+                    markerfacecolor="none", markeredgecolor=color,
+                    markersize=3.5, linewidth=1.2, markevery=4,
+                )
+            if row == 0:
+                legend_handles.append(Line2D(
+                    [0], [0], color=_LEGEND_GREY, linestyle="-", marker=marker,
+                    markerfacecolor=_LEGEND_GREY, markersize=3.5, linewidth=1.2,
+                    label=f"Measured, {direction}",
+                ))
+                legend_handles.append(Line2D(
+                    [0], [0], color=_LEGEND_GREY, linestyle="--", marker=marker,
+                    markerfacecolor="none", markeredgecolor=_LEGEND_GREY,
+                    markersize=3.5, linewidth=1.2,
+                    label=f"Simulated, {direction}",
+                ))
+        idle_vals = [wait for series in (measured, simulated) for pairs in series.values() for _, wait in pairs]
+        if case["oneway"]:
+            m_up = _upstream_wait(bundle["meas"], case)
+            s_up = _upstream_wait(bundle["sim"], case)
+            ax.plot(
+                [-1], [m_up], linestyle="none", marker="D", color=color,
+                markerfacecolor=color, markeredgecolor=color, markersize=5,
+            )
+            ax.plot(
+                [-1], [s_up], linestyle="none", marker="D", color=color,
+                markerfacecolor="none", markeredgecolor=color, markersize=5,
+            )
+            idle_vals.extend([m_up, s_up])
+            if row == 0:
+                legend_handles.append(Line2D(
+                    [0], [0], color=_LEGEND_GREY, linestyle="none", marker="D",
+                    markerfacecolor=_LEGEND_GREY, markeredgecolor=_LEGEND_GREY,
+                    markersize=5, label="Upstream neighbour (send back-pressure)",
+                ))
+            ax.set_xlabel("Downstream distance from delayed rank\n(towards lower ranks)", fontsize=10)
+            ax.set_xlim(-2.5, case["ranks"] - 0.5)
+        else:
+            ax.set_xlabel("Distance from delayed rank", fontsize=10)
+        ax.set_ylabel("Idle period [s]", fontsize=10)
+        top = max(idle_vals) * 1.1 if idle_vals else 1.0
+        ax.set_ylim(0, top)
+        ax.set_title("Idle period shrinks as the wave travels", fontsize=11)
+        ax.tick_params(labelsize=9)
+        ax.grid(False)
+    for index, ax in enumerate(axes.flat):
+        _panel_letter(ax, letters[index])
+    if legend_handles:
+        # Place the legend in an empty corner of the first idle panel.
+        # Triad ICX stays above ~2 s, so the lower left is empty. Heat stays
+        # above ~1.2 s after the neighbour ranks, so the lower right is empty.
+        # One-way legends carry a long upstream label, so they sit below the panel.
+        if bundles[0]["case_meta"]["oneway"]:
+            legend = axes[0, 2].legend(
+                handles=legend_handles, fontsize=8, loc="upper center",
+                bbox_to_anchor=(0.5, -0.32), ncol=1, frameon=True, framealpha=0.92,
+            )
+        else:
+            legend_loc = {
+                "triad-icx": "lower left",
+                "heat-icx": "lower right",
+            }[bundles[0]["case_meta"]["name"]]
+            legend = axes[0, 2].legend(
+                handles=legend_handles, fontsize=9, loc=legend_loc,
+                frameon=True, framealpha=0.92,
+            )
+        for text in legend.get_texts():
+            text.set_color(_LEGEND_GREY)
+    fig.legend(
+        handles=[
+            Patch(facecolor=_COMP_COLOR, edgecolor="none", label="Compute"),
+            Patch(facecolor=_INJ_COLOR, edgecolor="none", label="Injected delay"),
+            Patch(facecolor=_WAIT_COLOR, edgecolor="#888888", label="Idle"),
+        ],
+        loc="upper center", ncol=3, frameon=False, fontsize=9,
+        bbox_to_anchor=(0.5, 1.02),
+    )
+    fig.tight_layout(rect=(0.02, 0.0, 1.0, 0.94))
+    if bundles[0]["case_meta"]["oneway"]:
+        fig.subplots_adjust(bottom=0.28)
+    fig.savefig(out_path, dpi=300, bbox_inches="tight")
+    plt.close(fig)
 
 
 def main():
     here = Path(__file__).resolve().parents[1].name
+    done = []
     for case in CASES:
         if case["demo"] != here:
             continue
         r = analyze(case)
+        r["case_meta"] = case
+        done.append(r)
         print("CASE", r["case"])
         print("  inject meas/sim", r["mi"], r["si"], "sim/25first", r["sim_ratio"])
         print("  speed", r["mspeed"], r["sspeed"], "reach", r["mreach"], r["sreach"], "fall", r["mfall"], r["sfall"])
@@ -643,6 +1013,16 @@ def main():
         print("  tracelog", r["tlog"])
         print("  spontaneous meas", r["m_spont"], "sim", r["s_spont"])
         print("  all-wait reach/fall", r["mreach_all"], r["sreach_all"], r["mfall_all"], r["sfall_all"])
+        print("  front meas", r["m_front"])
+        print("  front sim", r["s_front"])
+    if not done:
+        return
+    if here == "1_triad":
+        out = DEMO / "1_triad" / "stage4-idlewave" / "figures" / "stage4-idlewave-comparison.png"
+    else:
+        out = Path(done[0]["figdir"]) / "stage4-idlewave-comparison.png"
+    plot_comparison(done, out)
+    print("comparison", out)
 
 
 if __name__ == "__main__":

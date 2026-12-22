@@ -166,20 +166,22 @@ def _stf_ok(path: Path) -> bool:
     return path.is_file() and path.stat().st_size >= 50
 
 
-def _sim_ok(sim_dir: Path, base: str, *, require_stf: bool = True) -> bool:
-    """Require pass2 wall table and {base}.single.stf (sim stages 2–5)."""
+def _sim_ok(sim_dir: Path, base: str, *, require_stf: bool = False) -> bool:
+    """Require the pass-2 wall table. Stage 4 also requires the .dms and .stf."""
     if not _pass2_ok(sim_dir):
         return False
     csv = sim_dir / f"{base}.csv"
     dms = sim_dir / f"{base}.dms"
     if csv.is_file() and csv.stat().st_size < 50:
         return False
-    if dms.is_file() and dms.stat().st_size < 50:
-        return False
     if require_stf:
+        if not dms.is_file() or dms.stat().st_size < 50:
+            return False
         stf = sim_dir / f"{base}.single.stf"
         if not stf.is_file() or stf.stat().st_size < 50:
             return False
+    elif dms.is_file() and dms.stat().st_size < 50:
+        return False
     return True
 
 
@@ -257,7 +259,7 @@ VERIFY: dict[str, Callable[[], bool]] = {
         TC / "stage4-idlewave/results/measured-trace/icx/pitriadlbl-idlewave-measured.single.stf"
     ),
     "S4 sim ICX idlewave": lambda: _sim_ok(
-        TC / "stage4-idlewave/results/simulated/icx", "pitriadlbl-idlewave"
+        TC / "stage4-idlewave/results/simulated/icx", "pitriadlbl-idlewave", require_stf=True
     ),
     "S5 measured strong-icx-1node": lambda: _verify_s5_meas("strong-icx-1node"),
     "S5 sim strong-icx-1node": lambda: _verify_s5_sim("strong-icx-1node"),
@@ -318,10 +320,10 @@ def run(cmd: list[str], *, cwd: Path = ROOT) -> subprocess.CompletedProcess[str]
     return subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, check=False)
 
 
-def submit_batch(script: Path) -> int:
+def submit_batch(script: Path, extra: list[str] | None = None) -> int:
     if not script.is_file():
         raise FileNotFoundError(f"Job script not found: {script}")
-    proc = run(["sbatch", str(script)], cwd=TC)
+    proc = run(["sbatch", *(extra or []), str(script)], cwd=TC)
     if proc.returncode != 0:
         raise RuntimeError(
             f"sbatch failed ({proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}"
@@ -492,6 +494,16 @@ def parse_args() -> argparse.Namespace:
             "Slurm keeps the order. The default still waits for each job in this terminal."
         ),
     )
+    parser.add_argument(
+        "--keep-dms",
+        action="store_true",
+        help="Keep each submitted simulation's .dms. Stage 4 keeps it anyway.",
+    )
+    parser.add_argument(
+        "--keep-stf",
+        action="store_true",
+        help="Convert and keep each submitted simulation's .avt and .stf. Stage 4 does this anyway.",
+    )
     return parser.parse_args()
 
 
@@ -527,6 +539,8 @@ def main() -> int:
             demo_dir=TC,
             dry_run=args.dry_run,
             log=log,
+            keep_dms=args.keep_dms,
+            keep_stf=args.keep_stf,
         )
         return 0
 
@@ -540,13 +554,17 @@ def main() -> int:
         if args.dry_run:
             if step.command:
                 log(f"  would run: bash {step.command}")
-            elif step.nodes:
-                log(
-                    f"  would sbatch: {step.script} "
-                    f"[{step.nodes}n/{step.ntasks}t/{step.mem_gb}G/{step.time_h}h]"
-                )
             else:
-                log(f"  would sbatch: {step.script}")
+                extra = job_chain_slurm.export_argv(keep_dms=args.keep_dms, keep_stf=args.keep_stf)
+                detail = ""
+                if step.nodes:
+                    detail = f" [{step.nodes}n/{step.ntasks}t/{step.mem_gb}G/{step.time_h}h]"
+                log("  would sbatch" + detail + ": " + " ".join(["sbatch", *extra, str(step.script)]))
+                note = job_chain_slurm.event_file_decision(
+                    step.script, keep_dms=args.keep_dms, keep_stf=args.keep_stf
+                )
+                if note:
+                    log("  event files: " + note)
             continue
 
         if step.command:
@@ -556,7 +574,10 @@ def main() -> int:
             log("  local command finished OK")
             continue
 
-        job_id = submit_batch(step.script)
+        job_id = submit_batch(
+            step.script,
+            job_chain_slurm.export_argv(keep_dms=args.keep_dms, keep_stf=args.keep_stf),
+        )
         log(f"  submitted job {job_id}")
         wait_for_job(job_id, step.label, args.poll_interval, args.heartbeat)
         if not args.force and not step_verified(step):

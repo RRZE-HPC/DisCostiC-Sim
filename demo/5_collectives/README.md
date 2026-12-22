@@ -186,6 +186,18 @@ err = (sim − meas) / meas
 
 Parsers in this demo read those files directly. Shared helpers `parse_sim_collective_sizes` and `parse_imb_collective_sizes` live in [`../metrics.py`](../metrics.py). Scored sizes are the 1–1024 KB list above. IMB times are microseconds.
 
+## Large simulator files
+
+A simulation writes a Chrome trace (`.dms`) and can convert the `.avt` event log into an ITAC `.single.stf`. This demo has no Stage 4, so a successful run deletes that job's `.dms` once the pass-2 log is present and skips the STF conversion. A failed job deletes nothing. Files left by earlier runs are not removed.
+
+`python3 run_job_chain.py --keep-dms` keeps the `.dms` for every simulation that run submits. `--keep-stf` converts and keeps the `.avt` and `.stf` as well.
+
+One job by hand, from this directory:
+
+```bash
+sbatch --export=NONE,DISCOSTIC_KEEP_DMS=1,DISCOSTIC_KEEP_STF=1 stage1-collective-cost/jobs/simulated/bcast-binomial-tpn36.sh
+```
+
 ## Figures
 
 `generate_figures.py` writes:

@@ -271,37 +271,79 @@ fi
 
 CSV=$(awk -F= '/^filename/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
 DMS=$(awk -F= '/^chromevizfilename/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
-[ -f "${ROOT}/${CSV}" ] && mv "${ROOT}/${CSV}" "${TC_SIM_OUT}/"
-[ -f "${ROOT}/${DMS}.dms" ] && mv "${ROOT}/${DMS}.dms" "${TC_SIM_OUT}/" || true
-[ -f "${ROOT}/${DMS}.avt" ] && mv "${ROOT}/${DMS}.avt" "${TC_SIM_OUT}/" || true
+[ -n "${CSV}" ] && [ -f "${ROOT}/${CSV}" ] && mv "${ROOT}/${CSV}" "${TC_SIM_OUT}/"
+produced_dms=0
+produced_avt=0
+if [ -n "${DMS}" ] && [ -f "${ROOT}/${DMS}.dms" ]; then
+    mv "${ROOT}/${DMS}.dms" "${TC_SIM_OUT}/"
+    produced_dms=1
+fi
+if [ -n "${DMS}" ] && [ -f "${ROOT}/${DMS}.avt" ]; then
+    mv "${ROOT}/${DMS}.avt" "${TC_SIM_OUT}/"
+    produced_avt=1
+fi
 
-# Modeled SEND/RECV event log → ITAC STF (required when chromevizfilename is set).
-if [ -n "${DMS}" ]; then
+# Stage 4 keeps the event files. Other stages drop only the files this run
+# just produced, after the pass-2 log is present. DISCOSTIC_KEEP_DMS and
+# DISCOSTIC_KEEP_STF come from sbatch --export. A failed run deletes nothing.
+keep_dms=0
+keep_stf=0
+case "${TC_STAGE_DIR}" in
+    *stage4-idlewave) keep_dms=1; keep_stf=1 ;;
+esac
+[ "${DISCOSTIC_KEEP_DMS:-0}" = 1 ] && keep_dms=1
+[ "${DISCOSTIC_KEEP_STF:-0}" = 1 ] && keep_stf=1
+
+sim_ok=1
+if [ "${PART2}" != "0" ]; then
+    if [ ! -s "${TC_SIM_OUT}/slurm-discostic-pass2.out" ]; then
+        echo "Event files: pass-2 log missing; deleting nothing" >&2
+        sim_ok=0
+    fi
+fi
+
+stf_failed=0
+if [ "${sim_ok}" = 1 ] && [ "${keep_stf}" = 1 ] && [ -n "${DMS}" ]; then
     if [ ! -f "${TC_SIM_OUT}/${DMS}.avt" ]; then
         echo "ERROR: missing ${TC_SIM_OUT}/${DMS}.avt (chromevizfilename=${DMS})" >&2
-        exit 1
-    fi
-    echo "===== ITAC STF conversion (${DMS}.avt → ${DMS}.single.stf) ====="
-    _stf_cmd=(bash "${ROOT}/visualization/convert_itac_stf.sh"
-        "${TC_SIM_OUT}/${DMS}.avt"
-        "${TC_SIM_OUT}/${DMS}.single.stf")
-    # Cap Stage 5 conversion so otf2-to-stf cannot eat the remaining walltime
-    # (large 4/8-node traces may abort; scoring still uses csv/dms/pass-2).
-    case "${TC_STAGE_DIR}" in
-        *stage5-scaling*) _stf_cmd=(timeout 180 "${_stf_cmd[@]}");;
-    esac
-    if "${_stf_cmd[@]}" && [ -f "${TC_SIM_OUT}/${DMS}.single.stf" ]; then
-        echo "STF ready: ${TC_SIM_OUT}/${DMS}.single.stf"
+        stf_failed=1
     else
+        echo "===== ITAC STF conversion (${DMS}.avt → ${DMS}.single.stf) ====="
+        _stf_cmd=(bash "${ROOT}/visualization/convert_itac_stf.sh"
+            "${TC_SIM_OUT}/${DMS}.avt"
+            "${TC_SIM_OUT}/${DMS}.single.stf")
         case "${TC_STAGE_DIR}" in
-            *stage5-scaling*)
-                echo "WARNING: STF conversion failed; keeping ${DMS}.avt (sim results are valid)" >&2
-                ;;
-            *)
-                echo "ERROR: STF conversion finished but ${DMS}.single.stf missing" >&2
-                exit 1
-                ;;
+            *stage5-scaling*) _stf_cmd=(timeout 180 "${_stf_cmd[@]}") ;;
         esac
+        if "${_stf_cmd[@]}" && [ -f "${TC_SIM_OUT}/${DMS}.single.stf" ]; then
+            echo "STF ready: ${TC_SIM_OUT}/${DMS}.single.stf"
+        else
+            case "${TC_STAGE_DIR}" in
+                *stage5-scaling*)
+                    echo "WARNING: STF conversion failed; keeping ${DMS}.avt (sim results are valid)" >&2
+                    ;;
+                *)
+                    echo "ERROR: STF conversion finished but ${DMS}.single.stf missing" >&2
+                    stf_failed=1
+                    ;;
+            esac
+        fi
+    fi
+fi
+
+if [ "${sim_ok}" = 0 ] || [ "${stf_failed}" = 1 ]; then
+    echo "Event files: run did not finish cleanly; deleting nothing" >&2
+    [ "${stf_failed}" = 1 ] && exit 1
+elif [ "${keep_dms}" = 1 ] && [ "${keep_stf}" = 1 ]; then
+    echo "Event files: keep ${DMS}.dms, ${DMS}.avt and ${DMS}.single.stf"
+else
+    if [ "${keep_dms}" = 0 ] && [ "${produced_dms}" = 1 ]; then
+        rm -f "${TC_SIM_OUT}/${DMS}.dms"
+        echo "Event files: deleted ${TC_SIM_OUT}/${DMS}.dms"
+    fi
+    if [ "${keep_stf}" = 0 ] && [ "${produced_avt}" = 1 ]; then
+        rm -f "${TC_SIM_OUT}/${DMS}.avt"
+        echo "Event files: deleted ${TC_SIM_OUT}/${DMS}.avt; STF conversion skipped"
     fi
 fi
 

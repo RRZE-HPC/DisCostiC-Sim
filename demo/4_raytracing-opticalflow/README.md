@@ -75,7 +75,7 @@ Stage 2 keeps the same method as the other demos: 10 untimed warm-up repetitions
 - RT is compute-bound (`T_ECM` about 161.21 cycles per cache line). OF is memory-bound (`T_ECM = 6942`, `T_36ECM = 773.13`). `Scaling_cores = inf` turns off the multi-core bandwidth shrink for this full-grid-per-rank pattern.
 - `N` is the optical-flow loop (`nxOF × nyOF`). `Nsteps` is the ray-tracing loop (`nxRT × nyRT`). Weak simulations use the same MG grids as the measurement; they do not scale the grid linearly with nodes.
 - `RTOF4` scales only the ray-tracing factor with socket occupancy. Isend and Irecv both use `Nsteps × 8` bytes.
-- Simulations in stages 2–5 require `{chromevizfilename}.single.stf` (`otf2-to-stf` inside the job; the job fails if conversion fails). The measured stage-4 trace is a separate job (`jobs/measured-trace/icx.sh`) and does not write the scoring TSV.
+- The measured stage-4 trace is a separate job (`jobs/measured-trace/icx.sh`) and does not write the scoring TSV.
 
 ## Stage 4 idle wave
 
@@ -87,7 +87,9 @@ The simulation sets `idlewave=1`, `which_rank=36`, `at_timestep=10`, and `number
 
 `t_comp` is the ray-trace and optical-flow time in the repetition. `t_injected` is the extra ray-trace time. `t_wait` is the rest of the repetition. A rank is on the wave when `t_wait` exceeds 20% of that run's injected delay. The measured wave travels toward decreasing rank.
 
-Figures in `stage4-idlewave/figures/`: `stage4-wait-heatmap.png`, `stage4-wavefront.png`, `stage4-decay.png`, `stage4-decay-normalised.png`, and `stage4-timeline.png`. Every rank leaves an `MPI_Barrier` immediately before repetition 0, so the timeline starts every rank at time 0. `MPI_WTIME_IS_GLOBAL` is 1 on this Intel MPI; start times are not compared across ranks. `stage4_wave.csv` holds the comparison numbers.
+Figures in `stage4-idlewave/figures/`: `stage4-wait-heatmap.png`, `stage4-wavefront.png`, `stage4-decay.png`, `stage4-decay-normalised.png`, `stage4-timeline.png`, and `stage4-idlewave-comparison.png`. The comparison figure draws the measured and simulated rank-time maps (compute blue, injected delay amber, idle white) and the largest post-injection wait against downstream distance. `stage4_wave.csv` adds `front_ranks_per_s_{meas,sim}_lower` and `front_steps_per_rank_{meas,sim}_lower` for that fit. The wave travels downstream, towards lower ranks (distance at least 2, wait above 25% of that side's delay; the slope is divided by the median compute time of steps 0–9). The higher-rank columns are empty on this one-way ring.
+
+Every rank leaves an `MPI_Barrier` immediately before repetition 0, so the timeline starts every rank at time 0. `MPI_WTIME_IS_GLOBAL` is 1 on this Intel MPI; start times are not compared across ranks. `stage4_wave.csv` holds the comparison numbers.
 
 Finding, model split, medians over repetitions 0–9. Measured per-frame times come from the scratch run that logs `RTOF_FRAME_TIMING`; those repetitions are before the delay. Simulated durations are the RT and OF events in `rtof-idlewave.dms`.
 
@@ -138,6 +140,18 @@ Recorded wall error on ICX, `-O3`:
 | Stage 5 strong, 1–8 nodes | about −9.5% to +1.0% |
 | Stage 5 weak, 2–8 nodes | about −25% to −37% |
 
+## Large simulator files
+
+A simulation writes a Chrome trace (`.dms`) and can convert the `.avt` event log into an ITAC `.single.stf`. Stage 4 keeps all three: the idle-wave figures read the `.dms`, and the `.stf` files are what ITAC opens. Every other stage deletes that job's `.dms` after a successful run, once the pass-2 log is present, and skips the STF conversion. A failed job deletes nothing. Files left by earlier runs are not removed.
+
+`python3 run_job_chain.py --keep-dms` keeps the `.dms` for every simulation that run submits. `--keep-stf` converts and keeps the `.avt` and `.stf` as well. Stage 4 keeps them either way.
+
+One job by hand, from this directory:
+
+```bash
+sbatch --export=NONE,DISCOSTIC_KEEP_DMS=1,DISCOSTIC_KEEP_STF=1 stage2-single-timestep/jobs/simulated/icx-socket-1.sh
+```
+
 ## Figures
 
 Node fill uses the socket image at 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 36, 54 and 72 cores. Figures: `stage2-single-timestep/figures/stage2-nodefill-icx-{wall,mpix}.png` and `stage2-nodefill-icx.csv`.
@@ -151,7 +165,7 @@ Stage 1 ECM terms are read from `nodelevel/configs/RT.cfg` and `nodelevel/config
 | `stage1-ecm-modeling/figures/stage1-ecm-breakdown.png`, `stage1-measured-*.png`, `stage1_ecm_data.csv` | `results/measured/stage1-measured.tsv` | `nodelevel/configs/RT.cfg` and `OF.cfg` |
 | `stage2-single-timestep/figures/stage2-{wall,mpix}.png`, `stage2_data.csv` | `results/measured/stage2-measured-1.tsv` | pass-2 `runtime [s]` |
 | `stage3-multi-timestep/figures/stage3-{wall,mpix}.png`, `stage3_data.csv` | `results/measured/stage3-measured.tsv` | pass-2 `runtime [s]` |
-| `stage4-idlewave/figures/stage4-{wait-heatmap,wavefront,decay,decay-normalised,timeline}.png`, `stage4_wave.csv` | `results/measured-trace/icx/step_timing.csv` | `results/simulated/icx/step_timing.csv` from the `.dms` |
+| `stage4-idlewave/figures/stage4-{wait-heatmap,wavefront,decay,decay-normalised,timeline,idlewave-comparison}.png`, `stage4_wave.csv` | `results/measured-trace/icx/step_timing.csv` | `results/simulated/icx/step_timing.csv` from the `.dms` |
 | Stage 4 traces | `results/measured-trace/icx/rtof-idlewave-measured.single.stf` | `results/simulated/icx/rtof-idlewave.single.stf` |
 | `stage5-scaling/figures/stage5-{wall,mpix,efficiency}.png`, `stage5-{strong,weak}-{wall,mpix,efficiency}.png`, `stage5_scaling_wall.csv` | `results/measured/stage5-measured.tsv` | pass-2 `runtime [s]` |
 

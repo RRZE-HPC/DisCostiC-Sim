@@ -214,10 +214,10 @@ def run(cmd: list[str], *, cwd: Path = ROOT) -> subprocess.CompletedProcess[str]
     return subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, check=False)
 
 
-def submit_batch(script: Path) -> int:
+def submit_batch(script: Path, extra: list[str] | None = None) -> int:
     if not script.is_file():
         raise FileNotFoundError(f"Job script not found: {script}")
-    proc = run(["sbatch", str(script)], cwd=TC)
+    proc = run(["sbatch", *(extra or []), str(script)], cwd=TC)
     if proc.returncode != 0:
         raise RuntimeError(
             f"sbatch failed ({proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}"
@@ -365,6 +365,16 @@ def parse_args() -> argparse.Namespace:
             "Slurm keeps the order. The default still waits for each job in this terminal."
         ),
     )
+    parser.add_argument(
+        "--keep-dms",
+        action="store_true",
+        help="Keep each submitted simulation's .dms. Stage 4 keeps it anyway.",
+    )
+    parser.add_argument(
+        "--keep-stf",
+        action="store_true",
+        help="Convert and keep each submitted simulation's .avt and .stf. Stage 4 does this anyway.",
+    )
     return parser.parse_args()
 
 
@@ -402,6 +412,8 @@ def main() -> int:
             demo_dir=TC,
             dry_run=args.dry_run,
             log=log,
+            keep_dms=args.keep_dms,
+            keep_stf=args.keep_stf,
         )
         return 0
 
@@ -414,13 +426,17 @@ def main() -> int:
             if step.command:
                 runner = "python3" if step.command.endswith(".py") else "bash"
                 log(f"  would run: {runner} {step.command}")
-            elif step.nodes:
-                log(
-                    f"  would sbatch: {step.script} "
-                    f"[{step.nodes}n/{step.ntasks}t/{step.mem_gb}G/{step.time_h}h]"
-                )
             else:
-                log(f"  would sbatch: {step.script}")
+                extra = job_chain_slurm.export_argv(keep_dms=args.keep_dms, keep_stf=args.keep_stf)
+                detail = ""
+                if step.nodes:
+                    detail = f" [{step.nodes}n/{step.ntasks}t/{step.mem_gb}G/{step.time_h}h]"
+                log("  would sbatch" + detail + ": " + " ".join(["sbatch", *extra, str(step.script)]))
+                note = job_chain_slurm.event_file_decision(
+                    step.script, keep_dms=args.keep_dms, keep_stf=args.keep_stf
+                )
+                if note:
+                    log("  event files: " + note)
             continue
         if step.command:
             run_local(step.command)
@@ -428,7 +444,10 @@ def main() -> int:
                 raise RuntimeError(f"Step failed verification after run: {step.label}")
             log("  local command finished OK")
             continue
-        job_id = submit_batch(step.script)
+        job_id = submit_batch(
+            step.script,
+            job_chain_slurm.export_argv(keep_dms=args.keep_dms, keep_stf=args.keep_stf),
+        )
         log(f"  submitted job {job_id}")
         wait_for_job(job_id, step.label, args.poll_interval, args.heartbeat)
         if not args.force and not step_verified(step):

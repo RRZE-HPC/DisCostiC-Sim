@@ -47,6 +47,37 @@ def wrap_command(command: str) -> str:
     return "bash -lc " + shlex.quote(inner)
 
 
+def export_argv(*, keep_dms: bool, keep_stf: bool) -> list[str]:
+    """sbatch --export for the keep flags. The job scripts set --export=NONE."""
+    parts: list[str] = []
+    if keep_dms:
+        parts.append("DISCOSTIC_KEEP_DMS=1")
+    if keep_stf:
+        parts.append("DISCOSTIC_KEEP_STF=1")
+    if not parts:
+        return []
+    return ["--export=NONE," + ",".join(parts)]
+
+
+def event_file_decision(script: Path | None, *, keep_dms: bool, keep_stf: bool) -> str | None:
+    """What a simulator job does with .dms/.avt/.stf. None for measured and local steps."""
+    if script is None or "/jobs/simulated" not in str(script).replace("\\", "/"):
+        return None
+    stage4 = "stage4-idlewave" in str(script)
+    keep_d = stage4 or keep_dms
+    keep_s = stage4 or keep_stf
+    if keep_d and keep_s:
+        why = "Stage 4" if stage4 else "requested"
+        return f"keep .dms, .avt and .stf ({why})"
+    parts = []
+    parts.append("keep .dms" if keep_d else "delete .dms after a successful run")
+    if keep_s:
+        parts.append("convert and keep .avt and .stf")
+    else:
+        parts.append("skip STF conversion and delete this run's .avt")
+    return "; ".join(parts)
+
+
 def sbatch_argv(
     *,
     label: str,
@@ -54,9 +85,10 @@ def sbatch_argv(
     command: str | None,
     dependency: int | str | None,
     demo_dir: Path,
+    extra: Sequence[str] = (),
 ) -> list[str]:
     """Build an sbatch argv. `dependency` is a job id, or the dry-run token `<previous>`."""
-    argv = ["sbatch"]
+    argv = ["sbatch", *extra]
     if dependency is not None:
         argv.append(f"--dependency=afterok:{dependency}")
 
@@ -125,6 +157,8 @@ def run_dependency_chain(
     demo_dir: Path,
     dry_run: bool,
     log: Callable[[str], None],
+    keep_dms: bool = False,
+    keep_stf: bool = False,
 ) -> list[SubmittedJob]:
     """Submit `steps` in order. Each job after the first depends on the previous one.
 
@@ -146,15 +180,20 @@ def run_dependency_chain(
                 dependency = "<previous>"
             else:
                 dependency = prev
+            extra = export_argv(keep_dms=keep_dms, keep_stf=keep_stf) if step.script else []
             argv = sbatch_argv(
                 label=step.label,
                 script=step.script,
                 command=step.command,
                 dependency=dependency,
                 demo_dir=demo_dir,
+                extra=extra,
             )
             if dry_run:
                 log("  would " + shlex.join(argv))
+                note = event_file_decision(step.script, keep_dms=keep_dms, keep_stf=keep_stf)
+                if note:
+                    log("  event files: " + note)
                 have_previous = True
                 continue
 

@@ -78,7 +78,9 @@ The simulation sets `idlewave=1`, `which_rank=36`, `at_timestep=10`, and `number
 
 `t_comp` is the Pi solve plus the STREAM triad. `t_injected` is the extra Pi time. `t_wait` is the rest of the step. A rank is on the wave when `t_wait` exceeds 20% of that run's injected delay. The wave travels toward decreasing rank.
 
-Figures in `stage4-idlewave/figures/`: `stage4-wait-heatmap.png`, `stage4-wavefront.png`, `stage4-decay.png`, `stage4-decay-normalised.png`, and `stage4-timeline.png`. The timeline covers steps 0–29. Every rank leaves an `MPI_Barrier` immediately before step 0, so the timeline starts every rank at time 0. `MPI_WTIME_IS_GLOBAL` is 1 on this Intel MPI; start times are not compared across ranks. `stage4_wave.csv` holds the comparison numbers, including wait at the farthest-reached rank divided by the injected delay and the distance where peak wait first drops below 50% of the injected delay.
+Figures in `stage4-idlewave/figures/`: `stage4-wait-heatmap.png`, `stage4-wavefront.png`, `stage4-decay.png`, `stage4-decay-normalised.png`, `stage4-timeline.png`, and `stage4-idlewave-comparison.png`. The comparison figure draws the measured and simulated rank-time maps (compute blue, injected delay amber, idle white) and the largest post-injection wait against downstream distance. `stage4_wave.csv` adds `front_ranks_per_s_{meas,sim}_lower` and `front_steps_per_rank_{meas,sim}_lower` for that fit. The wave travels downstream, towards lower ranks (distance at least 2, wait above 25% of that side's delay; the slope is divided by the median compute time of steps 0–9). The higher-rank columns are empty on this one-way ring.
+
+The timeline covers steps 0–29. Every rank leaves an `MPI_Barrier` immediately before step 0, so the timeline starts every rank at time 0. `MPI_WTIME_IS_GLOBAL` is 1 on this Intel MPI; start times are not compared across ranks. `stage4_wave.csv` holds the comparison numbers, including wait at the farthest-reached rank divided by the injected delay and the distance where peak wait first drops below 50% of the injected delay.
 
 Main result, from `stage4_wave.csv` of the traced run. With the same injected delay, wave speed, reach, and decay agree between measurement and simulation. The traced wave travels at 1 rank/step, reaches 32 ranks, and falls below the threshold on step 41 (simulation: 32 ranks, step 42; the untraced run reached 33 ranks and fell below the threshold on step 42). The farthest traced wait is 0.521 s, 0.248 of the 2.098 s delay (untraced 0.450 s, 0.214 of 2.098 s). It first drops below 50% of the delay at distance 18 (simulation distance 21; untraced distance 20). Extra runtime is indicative: 0.228 s traced, 10.9% of the delay, and 0.197 s untraced, 9.4% of the delay, against 0.135 s simulated, 6.5% of the 2.079 s delay. The Pi solve is compute-bound. This traced run has no spontaneous stall.
 
@@ -117,6 +119,18 @@ Recorded wall error on ICX, `-O3` (optional onenode included):
 | 4 | about −5.5% |
 | 5 | 1–8 nodes about ±4%; strong 16/32 about −29% / −76%; weak 16/32 about −1.2% |
 
+## Large simulator files
+
+A simulation writes a Chrome trace (`.dms`) and can convert the `.avt` event log into an ITAC `.single.stf`. Stage 4 keeps all three: the idle-wave figures read the `.dms`, and the `.stf` files are what ITAC opens. Every other stage deletes that job's `.dms` after a successful run, once the pass-2 log is present, and skips the STF conversion. A failed job deletes nothing. Files left by earlier runs are not removed.
+
+`python3 run_job_chain.py --keep-dms` keeps the `.dms` for every simulation that run submits. `--keep-stf` converts and keeps the `.avt` and `.stf` as well. Stage 4 keeps them either way.
+
+One job by hand, from this directory:
+
+```bash
+sbatch --export=NONE,DISCOSTIC_KEEP_DMS=1,DISCOSTIC_KEEP_STF=1 stage2-single-timestep/jobs/simulated/icx-socket-1.sh
+```
+
 ## Figures
 
 `generate_figures.py` reads the files below. Each metric is its own PNG. Stage 2 draws one panel per platform. Stage 3 draws wall or rate lines with `|% error|` on a second axis. Stage 5 annotates that error on the lines; the y-axis starts at 0 except for efficiency, and node ticks are powers of two. Stage 4 writes the idle-wave figures; the STF files open in Intel Trace Analyzer.
@@ -128,7 +142,7 @@ Stage 1 ECM terms are read from `nodelevel/configs/DIVIDE.cfg` and `nodelevel/co
 | `stage1-ecm-modeling/figures/stage1-ecm-breakdown.png`, `stage1-measured-*.png`, `stage1_ecm_data.csv` | `results/measured/stage1-measured.tsv` | `nodelevel/configs/DIVIDE.cfg` and `STREAM.cfg` |
 | `stage2-single-timestep/figures/stage2-{wall,gflops,gb}.png`, `stage2_data.csv` | `results/measured/stage2-measured-1.tsv` | pass-2 `runtime [s]` |
 | `stage3-multi-timestep/figures/stage3-{wall,gflops,gb}.png`, `stage3_data.csv` | `results/measured/stage3-measured.tsv` | pass-2 `runtime [s]` |
-| `stage4-idlewave/figures/stage4-{wait-heatmap,wavefront,decay,decay-normalised,timeline}.png`, `stage4_wave.csv` | `results/measured-trace/icx/step_timing.csv` | `results/simulated/icx/step_timing.csv` from the `.dms` |
+| `stage4-idlewave/figures/stage4-{wait-heatmap,wavefront,decay,decay-normalised,timeline,idlewave-comparison}.png`, `stage4_wave.csv` | `results/measured-trace/icx/step_timing.csv` | `results/simulated/icx/step_timing.csv` from the `.dms` |
 | Stage 4 traces | `results/measured-trace/icx/pitriadlbl-idlewave-measured.single.stf` | `results/simulated/icx/pitriadlbl-idlewave.single.stf` |
 | `stage5-scaling/figures/stage5-{wall,gflops,gb,efficiency}.png`, `stage5-{strong,weak}-{wall,gflops,gb,efficiency}.png`, `stage5_scaling_wall.csv` | `results/measured/stage5-measured.tsv` | pass-2 `runtime [s]` |
 

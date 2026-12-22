@@ -73,7 +73,9 @@ Main result, from `stage4_wave.csv` of the traced run. With the same injected de
 
 The injected wave reaches 71 ranks and travels at 1 rank/step. It falls below the threshold on step 45 traced and step 46 simulated. The farthest traced waits are 1.279 s at rank 0 and 1.319 s at rank 71, 0.602 and 0.621 of the delay. The farthest simulated waits are 1.212 s and 1.271 s, 0.587 and 0.616 of the delay. The front-passing wait never drops below 50% of the delay. This run has no spontaneous wave.
 
-Figures in `stage4-idlewave/figures/`: `stage4-wait-heatmap.png`, `stage4-wavefront.png`, `stage4-decay.png`, `stage4-decay-normalised.png`, and `stage4-timeline.png`. When the timing log is on, every rank leaves an `MPI_Barrier` immediately before step 0, so the timeline starts every rank at time 0. `MPI_WTIME_IS_GLOBAL` is 1 on this Intel MPI. Logged start times are kept only for debugging and are not compared across ranks.
+Figures in `stage4-idlewave/figures/`: `stage4-wait-heatmap.png`, `stage4-wavefront.png`, `stage4-decay.png`, `stage4-decay-normalised.png`, `stage4-timeline.png`, and `stage4-idlewave-comparison.png`. The comparison figure draws the measured and simulated rank-time maps (compute blue, injected delay amber, idle white) and the largest post-injection wait against distance. Higher ranks are circles and lower ranks are squares. `stage4_wave.csv` adds `front_ranks_per_s_{meas,sim}_{higher,lower}` and `front_steps_per_rank_{meas,sim}_{higher,lower}`: the inverse slope of wait-onset time versus distance, for distances of at least 2 where the wait exceeds 25% of that side's delay, and that slope divided by the median compute time of steps 0–9.
+
+When the timing log is on, every rank leaves an `MPI_Barrier` immediately before step 0, so the timeline starts every rank at time 0. `MPI_WTIME_IS_GLOBAL` is 1 on this Intel MPI. Logged start times are kept only for debugging and are not compared across ranks.
 
 The measured kernel and `HEAT_FILE` use the same open chain. The order differs: the measurement exchanges and then relaxes; the simulator kernel computes and then exchanges.
 
@@ -131,6 +133,18 @@ if |(sim − meas) / meas| > 0.05:
 
 A negative penalty means the base simulation was slower than the measurement. Chain steps whose `(stage, config)` pair is absent from `penalty_active.tsv` are skipped. Socket stages 2 and 3 stay inside 5% and have no penalty jobs. The active pairs, base error, and penalty are listed in that TSV. The penalty re-simulation is what `figures-penalty/` plots. A uniform per-timestep add matches wall time; it does not by itself explain a change in parallel efficiency.
 
+## Large simulator files
+
+A simulation writes a Chrome trace (`.dms`) and can convert the `.avt` event log into an ITAC `.single.stf`. Stage 4 keeps all three: the idle-wave figures read the `.dms`, and the `.stf` files are what ITAC opens. Every other stage deletes that job's `.dms` after a successful run, once the pass-2 log is present, and skips the STF conversion. A failed job deletes nothing. Files left by earlier runs are not removed.
+
+`python3 run_job_chain.py --keep-dms` keeps the `.dms` for every simulation that run submits. `--keep-stf` converts and keeps the `.avt` and `.stf` as well. Stage 4 keeps them either way.
+
+One job by hand, from this directory:
+
+```bash
+sbatch --export=NONE,DISCOSTIC_KEEP_DMS=1,DISCOSTIC_KEEP_STF=1 stage2-single-timestep/jobs/simulated/icx-socket-1.sh
+```
+
 ## Figures
 
 `generate_figures.py` reads the files below. Each metric is its own PNG.
@@ -146,7 +160,7 @@ Stage 1 ECM terms come from `stage2-single-timestep/results/simulated/icx-socket
 | `stage2-single-timestep/figures-penalty/stage2-{wall,mlup,gf,gb}.png`, `stage2_data.csv` | same TSV | base pass-2, plus `results/simulated-penalty/<cfg>/` when present |
 | `stage3-multi-timestep/figures/stage3-{wall,mlup,gf,gb}.png`, `stage3_data.csv` | `results/measured/stage3-measured.tsv` | `results/simulated/<cfg>/` |
 | `stage3-multi-timestep/figures-penalty/stage3-{wall,mlup,gf,gb}.png`, `stage3_data.csv` | same TSV | base pass-2 plus `results/simulated-penalty/` |
-| `stage4-idlewave/figures/stage4-{wait-heatmap,wavefront,decay,decay-normalised,timeline}.png`, `stage4_wave.csv` | `results/measured-trace/icx/step_timing.csv` | `results/simulated/icx/step_timing.csv` from the `.dms` |
+| `stage4-idlewave/figures/stage4-{wait-heatmap,wavefront,decay,decay-normalised,timeline,idlewave-comparison}.png`, `stage4_wave.csv` | `results/measured-trace/icx/step_timing.csv` | `results/simulated/icx/step_timing.csv` from the `.dms` |
 | Stage 4 traces | `results/measured-trace/icx/heat-idlewave-measured.single.stf` | `results/simulated/icx/heat-idlewave.single.stf` |
 | `stage5-scaling/figures/stage5-{wall,mlup,gf,gb,efficiency}.png`, `stage5-{strong,weak}-{wall,mlup,gf,gb,efficiency}.png`, `stage5_scaling_wall.csv` | `results/measured/stage5-measured.tsv` | `results/simulated/<name>/` |
 | `stage5-scaling/figures-penalty/stage5-{wall,mlup,gf,gb,efficiency}.png`, `stage5-{strong,weak}-{wall,mlup,gf,gb,efficiency}.png`, `stage5_scaling_wall.csv` | same TSV | base plus `results/simulated-penalty/` |

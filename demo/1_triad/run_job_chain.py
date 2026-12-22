@@ -239,12 +239,14 @@ def _sim_ok(sim_dir: Path, base: str, *, require_stf: bool = False) -> bool:
     pass1 = sim_dir / "slurm-discostic-pass1.out"
     if not csv.is_file() or csv.stat().st_size < 50:
         return False
-    if not dms.is_file() or dms.stat().st_size < 50:
-        return False
     if require_stf:
+        if not dms.is_file() or dms.stat().st_size < 50:
+            return False
         stf = sim_dir / f"{base}.single.stf"
         if not stf.is_file() or stf.stat().st_size < 50:
             return False
+    elif dms.is_file() and dms.stat().st_size < 50:
+        return False
     if pass1.is_file():
         text = pass1.read_text(errors="replace")
         if "Traceback" in text or "Exiting from Simulation" in text:
@@ -322,7 +324,7 @@ def _verify_s3_measured_icx_tpn1() -> bool:
 
 
 def _verify_s5(name: str) -> bool:
-    """Verify Stage 5 scaling sim outputs (CSV + DMS + STF + clean pass1)."""
+    """Verify Stage 5 scaling sim outputs (CSV and a clean pass-1 log)."""
     return _sim_ok(
         TC / f"stage5-scaling/results/simulated/{name}",
         f"stream-triad-{name}",
@@ -345,19 +347,19 @@ VERIFY: dict[str, Callable[[], bool]] = {
     ),
     "S2 sim ICX socket": lambda: _sim_ok(
         TC / "stage2-single-timestep/results/simulated/icx-socket-1", "icx-socket-1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3 sim ICX socket 100": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/icx-socket-100", "icx-socket-100",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3 sim ICX socket 1000": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/icx-socket-1000", "icx-socket-1000",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3 sim ICX socket 10000": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/icx-socket-10000", "icx-socket-10000",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3 measured ICX socket": _verify_s3_measured_icx_socket,
     "S1 measured SPR socket": lambda: _bench_out_ok(
@@ -365,7 +367,7 @@ VERIFY: dict[str, Callable[[], bool]] = {
     ),
     "S2 sim SPR socket": lambda: _sim_ok(
         TC / "stage2-single-timestep/results/simulated/spr-socket-1", "spr-socket-1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S2 measured SPR": lambda: _bench_out_ok(
         TC / "stage2-single-timestep/results/measured/spr-socket-1.out", 20
@@ -375,15 +377,15 @@ VERIFY: dict[str, Callable[[], bool]] = {
     ),
     "S3 sim SPR socket 100": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/spr-socket-100", "spr-socket-100",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3 sim SPR socket 1000": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/spr-socket-1000", "spr-socket-1000",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3 sim SPR socket 10000": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/spr-socket-10000", "spr-socket-10000",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3 measured SPR": _verify_s3_measured_spr,
     "S1 measured ICX tpn1": lambda: _bench_out_ok(
@@ -397,19 +399,19 @@ VERIFY: dict[str, Callable[[], bool]] = {
     ),
     "S2 sim ICX tpn1": lambda: _sim_ok(
         TC / "stage2-single-timestep/results/simulated/icx-tpn1-1", "icx-tpn1-1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3 sim ICX tpn1 100": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/icx-tpn1-100", "icx-tpn1-100",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3 sim ICX tpn1 1000": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/icx-tpn1-1000", "icx-tpn1-1000",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3 sim ICX tpn1 10000": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/icx-tpn1-10000", "icx-tpn1-10000",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3 measured ICX tpn1": _verify_s3_measured_icx_tpn1,
     "S2-O1 measured ICX socket": lambda: _bench_out_ok(
@@ -420,11 +422,11 @@ VERIFY: dict[str, Callable[[], bool]] = {
     ),
     "S2-O1 sim ICX socket": lambda: _sim_ok(
         TC / "stage2-single-timestep/results/simulated-o1/icx-socket-1", "icx-socket-1-O1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S2-O1 sim SPR socket": lambda: _sim_ok(
         TC / "stage2-single-timestep/results/simulated-o1/spr-socket-1", "spr-socket-1-O1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S2-O1 measured SPR": lambda: _bench_out_ok(
         TC / "stage2-single-timestep/results/measured-o1/spr-socket-1.out", 20
@@ -440,19 +442,19 @@ VERIFY: dict[str, Callable[[], bool]] = {
     ),
     "S2-O1 sim ICX tpn1": lambda: _sim_ok(
         TC / "stage2-single-timestep/results/simulated-o1/icx-tpn1-1", "icx-tpn1-1-O1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3-O1 sim ICX socket 100": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated-o1/icx-socket-100", "icx-socket-100-O1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3-O1 sim ICX socket 1000": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated-o1/icx-socket-1000", "icx-socket-1000-O1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3-O1 sim ICX socket 10000": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated-o1/icx-socket-10000", "icx-socket-10000-O1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3-O1 measured ICX socket": lambda: all(
         _bench_out_ok(TC / f"stage3-multi-timestep/results/measured-o1/icx-socket-{n}.out", n)
@@ -460,15 +462,15 @@ VERIFY: dict[str, Callable[[], bool]] = {
     ),
     "S3-O1 sim SPR socket 100": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated-o1/spr-socket-100", "spr-socket-100-O1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3-O1 sim SPR socket 1000": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated-o1/spr-socket-1000", "spr-socket-1000-O1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3-O1 sim SPR socket 10000": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated-o1/spr-socket-10000", "spr-socket-10000-O1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3-O1 measured SPR": lambda: all(
         _bench_out_ok(TC / f"stage3-multi-timestep/results/measured-o1/spr-socket-{n}.out", n)
@@ -476,15 +478,15 @@ VERIFY: dict[str, Callable[[], bool]] = {
     ),
     "S3-O1 sim ICX tpn1 100": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated-o1/icx-tpn1-100", "icx-tpn1-100-O1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3-O1 sim ICX tpn1 1000": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated-o1/icx-tpn1-1000", "icx-tpn1-1000-O1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3-O1 sim ICX tpn1 10000": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated-o1/icx-tpn1-10000", "icx-tpn1-10000-O1",
-        require_stf=True,
+        require_stf=False,
     ),
     "S3-O1 measured ICX tpn1": lambda: all(
         _bench_out_ok(TC / f"stage3-multi-timestep/results/measured-o1/icx-tpn1-{n}.out", n)
@@ -579,10 +581,10 @@ def run(cmd: list[str], *, cwd: Path = ROOT) -> subprocess.CompletedProcess[str]
     return subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, check=False)
 
 
-def submit_batch(script: Path) -> int:
+def submit_batch(script: Path, extra: list[str] | None = None) -> int:
     if not script.is_file():
         raise FileNotFoundError(f"Job script not found: {script}")
-    proc = run(["sbatch", str(script)], cwd=TC)
+    proc = run(["sbatch", *(extra or []), str(script)], cwd=TC)
     if proc.returncode != 0:
         raise RuntimeError(
             f"sbatch failed ({proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}"
@@ -760,6 +762,16 @@ def parse_args() -> argparse.Namespace:
             "Slurm keeps the order. The default still waits for each job in this terminal."
         ),
     )
+    parser.add_argument(
+        "--keep-dms",
+        action="store_true",
+        help="Keep each submitted simulation's .dms. Stage 4 keeps it anyway.",
+    )
+    parser.add_argument(
+        "--keep-stf",
+        action="store_true",
+        help="Convert and keep each submitted simulation's .avt and .stf. Stage 4 does this anyway.",
+    )
     return parser.parse_args()
 
 
@@ -803,6 +815,8 @@ def main() -> int:
             demo_dir=TC,
             dry_run=args.dry_run,
             log=log,
+            keep_dms=args.keep_dms,
+            keep_stf=args.keep_stf,
         )
         return 0
 
@@ -816,13 +830,17 @@ def main() -> int:
         if args.dry_run:
             if step.command:
                 log(f"  would run: bash {step.command}")
-            elif step.nodes:
-                log(
-                    f"  would sbatch: {step.script} "
-                    f"[{step.nodes}n/{step.ntasks}t/{step.mem_gb}G/{step.time_h}h]"
-                )
             else:
-                log(f"  would sbatch: {step.script}")
+                extra = job_chain_slurm.export_argv(keep_dms=args.keep_dms, keep_stf=args.keep_stf)
+                detail = ""
+                if step.nodes:
+                    detail = f" [{step.nodes}n/{step.ntasks}t/{step.mem_gb}G/{step.time_h}h]"
+                log("  would sbatch" + detail + ": " + " ".join(["sbatch", *extra, str(step.script)]))
+                note = job_chain_slurm.event_file_decision(
+                    step.script, keep_dms=args.keep_dms, keep_stf=args.keep_stf
+                )
+                if note:
+                    log("  event files: " + note)
             continue
 
         if step.command:
@@ -832,7 +850,10 @@ def main() -> int:
             log("  local command finished OK")
             continue
 
-        job_id = submit_batch(step.script)
+        job_id = submit_batch(
+            step.script,
+            job_chain_slurm.export_argv(keep_dms=args.keep_dms, keep_stf=args.keep_stf),
+        )
         log(f"  submitted job {job_id}")
         wait_for_job(job_id, step.label, args.poll_interval, args.heartbeat)
         if not args.force and not step_verified(step):

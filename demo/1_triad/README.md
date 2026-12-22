@@ -106,12 +106,15 @@ Figures, under `stage4-idlewave/figures/icx/` and `figures/spr/`:
 - `stage4-decay.png`: peak wait versus distance from the delayed rank, with the 50% lines.
 - `stage4-decay-normalised.png`: the same waits divided by that side's injected delay.
 - `stage4-timeline.png`: compute, injected work, and waiting. Each rank starts at time 0 because every rank leaves an `MPI_Barrier` immediately before step 0. `MPI_WTIME_IS_GLOBAL` is 1 on this Intel MPI, but logged `MPI_Wtime` start times are not used: they are not compared across ranks. The ICX timeline runs through step 42 so the spontaneous wave is visible.
+- `stage4-idlewave-comparison.png` in `figures/` (ICX and SPR together): measured and simulated rank-time maps, and the largest post-injection wait against distance. Compute is blue, the injected delay is amber, and idle time is white. Higher ranks are circles and lower ranks are squares.
+
+`stage4_wave.csv` adds the front speed in each direction. `front_ranks_per_s_{meas,sim}_{higher,lower}` is the inverse slope of wait-onset time versus distance, fitted where the distance is at least 2 and the wait exceeds 25% of that side's delay. `front_steps_per_rank_{meas,sim}_{higher,lower}` is that slope divided by the median compute time of steps 0–9.
 
 Main result, from `stage4_wave.csv` of the traced run. With the same injected delay, wave speed and reach agree between measurement and simulation. Extra total runtime does not. On ICX the traced extra runtime is 0.102 s, 2.6% of the 3.905 s delay (the untraced run was 0.488 s, 12.5% of 3.918 s). The simulated extra runtime is 0.814 s, 22.3% of the 3.646 s delay. On SPR the traced extra runtime is 0.027 s, 1.0% of the 2.792 s delay (untraced 0.058 s, 2.1% of 2.786 s). The simulated extra runtime is 1.263 s, 44.9% of the 2.812 s delay. Ranks recovering from the wait get more memory bandwidth. The model does not include that.
 
 Wave metrics use only the front connected to the delayed rank at step 10. On the traced ICX rerun that front reaches 71 ranks at 1 rank/step and falls below the threshold on step 46, the same step as the simulation. The farthest traced wait is 2.446 s, 0.626 of the delay (the previous traced run, with a stall on the front, was 3.949 s, 1.001 of the delay; the untraced farthest wait was 2.422 s, 0.618). SPR has no spontaneous stall: farthest waits are 0.622 s and 0.600 s, 0.223 and 0.215 of the delay, and the front-passing wait drops below 50% at distance 27. Speed, reach and decay are the comparison; the extra-runtime share is indicative (traced ICX 2.6% and SPR 1.0%, untraced ICX 12.5% and SPR 2.1%). Spontaneous 1.6–2.0 s stalls were seen on ranks 19/20 on two different nodes (f0378, f0563).
 
-The measured kernel and `STREAM_FILE` both use a periodic two-way halo. Chain checks for stages 2–4 require the simulation `{stem}.single.stf`. Stage 5 attempts the conversion and may continue if `otf2-to-stf` warns on a large trace.
+The measured kernel and `STREAM_FILE` both use a periodic two-way halo.
 
 ```bash
 module load intel-itac/2022.4.0
@@ -122,6 +125,18 @@ traceanalyzer stage4-idlewave/results/measured-trace/spr/stream-triad-idlewave-s
 ```
 
 Stage 5 measured SPR jobs that hold the large triad (1-node strong, and every weak size) request 200 GB.
+
+## Large simulator files
+
+A simulation writes a Chrome trace (`.dms`) and can convert the `.avt` event log into an ITAC `.single.stf`. Stage 4 keeps all three: the idle-wave figures read the `.dms`, and the `.stf` files are what ITAC opens. Every other stage deletes that job's `.dms` after a successful run, once the pass-2 log is present, and skips the STF conversion. A failed job deletes nothing. Files left by earlier runs are not removed.
+
+`python3 run_job_chain.py --keep-dms` keeps the `.dms` for every simulation that run submits. `--keep-stf` converts and keeps the `.avt` and `.stf` as well. Stage 4 keeps them either way.
+
+One job by hand, from this directory:
+
+```bash
+sbatch --export=NONE,DISCOSTIC_KEEP_DMS=1,DISCOSTIC_KEEP_STF=1 stage2-single-timestep/jobs/simulated/icx-socket-1.sh
+```
 
 ## Figures
 
@@ -151,7 +166,7 @@ Built-in ECM tables are used only if those files are missing. `T_ECM = max(T_com
 | `stage2-single-timestep/figures-o1/stage2-{wall,gflops,gb}.png`, `stage2_data.csv` | `-O3` TSV and `measured-o1/stage2-measured-1.tsv` | `simulated/` and `simulated-o1/` pass-2 |
 | `stage3-multi-timestep/figures/stage3-{wall,gflops,gb}.png`, `stage3_data.csv` | `stage3-measured.tsv` | `simulated/<cfg>/slurm-discostic-pass2.out` |
 | `stage3-multi-timestep/figures-o1/stage3-{wall,gflops,gb}.png`, `stage3_data.csv` | `-O3` TSV and `measured-o1/stage3-measured.tsv` | `simulated/` and `simulated-o1/` pass-2 |
-| `stage4-idlewave/figures/{icx,spr}/stage4-{wait-heatmap,wavefront,decay,decay-normalised,timeline}.png`, `stage4_wave.csv` | `results/measured-trace/{icx,spr}/step_timing.csv` | `results/simulated/{icx,spr}/step_timing.csv` from the `.dms` |
+| `stage4-idlewave/figures/stage4-idlewave-comparison.png`, `figures/{icx,spr}/stage4-{wait-heatmap,wavefront,decay,decay-normalised,timeline}.png`, `stage4_wave.csv` | `results/measured-trace/{icx,spr}/step_timing.csv` | `results/simulated/{icx,spr}/step_timing.csv` from the `.dms` |
 | Stage 4 traces | `measured-trace/{icx,spr}/*-measured.single.stf` | `simulated/{icx,spr}/*.single.stf` |
 | `stage5-scaling/figures/stage5-{icx,spr}-{wall,gflops,gb,efficiency}.png`, `stage5_scaling_wall.csv` | `stage5-measured.tsv` | `simulated/{strong,weak}-{icx,spr}-<N>node/slurm-discostic-pass2.out` |
 
