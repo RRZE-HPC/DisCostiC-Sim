@@ -12,7 +12,9 @@ set -euo pipefail
 _COMMON_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TC_ROOT="$(cd "${_COMMON_SCRIPT_DIR}/../.." && pwd)"
 ROOT="${DISCOSTIC_ROOT:-${DISCOSTIC_EXTENSION_ROOT:-$(cd "${TC_ROOT}/../.." && pwd)}}"
-LOCKFILE="${TC_ROOT}/.discostic_workspace.lock"
+# One lock for the shared DisCostiC tree. A per-demo lock lets two demos
+# rewrite config.cfg and the binary at the same time.
+LOCKFILE="${ROOT}/.discostic_workspace.lock"
 JOB_ID="${SLURM_JOB_ID:-local}"
 JOB_CFG="${TC_ROOT}/job_configs/job_${JOB_ID}.cfg"
 
@@ -47,6 +49,9 @@ cp "${TC_CONFIG_FILE}" "${JOB_CFG}"
 cp "${JOB_CFG}" config.cfg
 
 FILENAME=$(awk -F= '/^benchmark_kernel/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
+_ECM_STEM_FILE="${FILENAME}"
+_ECM_STEM_P1=$(awk -F= '/^part1/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
+_ECM_STEM_P2=$(awk -F= '/^part2/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
 PART2=$(awk -F= '/^part2/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
 
 if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
@@ -65,21 +70,46 @@ _restore_kerncraft_scratch() {
         fi
     fi
 }
+# Numbered per-rank copies (KERNEL<digits>.cfg) and the job_<id> scratch dir.
+# Does not match HEAT10K.cfg or the hand KERNEL.cfg. Stems are captured before
+# the job rewrites benchmark_kernel / part names.
+_discostic_cleanup_ecm() {
+    local stem dir f base
+    for stem in "${_ECM_STEM_FILE:-}" "${_ECM_STEM_P1:-}" "${_ECM_STEM_P2:-}"; do
+        [ -n "${stem}" ] || continue
+        [ "${stem}" = "0" ] && continue
+        stem="$(basename "${stem}")"
+        for dir in "${ROOT}/nodelevel/configs" ${DISCOSTIC_ECM_SUBDIR:+"${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}"}; do
+            [ -d "${dir}" ] || continue
+            shopt -s nullglob
+            for f in "${dir}/${stem}"[0-9]*.cfg; do
+                base="$(basename "${f}")"
+                if [[ "${base}" =~ ^${stem}[0-9]+\.cfg$ ]]; then
+                    rm -f "${f}"
+                fi
+            done
+            shopt -u nullglob
+        done
+    done
+    if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
+        rm -rf "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}" 2>/dev/null || true
+        rm -rf "${ROOT}/nodelevel/kernels/kerncraft-scratch/${DISCOSTIC_ECM_SUBDIR}" 2>/dev/null || true
+    fi
+}
 _restore_discostic_repo() {
     # Return all tracked files the sim job touched back to git HEAD so the
     # DisCostiC-Sim repo is clean after every run.  Output files are
     # already moved to TC_SIM_OUT before this runs.
     git -C "${ROOT}" checkout -- config.cfg test/P2P.hpp 2>/dev/null || true
     git -C "${ROOT}" checkout -- nodelevel/configs/STREAM_FILE.cfg 2>/dev/null || true
-    # Remove untracked per-job directories left in the main repo
-    if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
-        rm -rf "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}" 2>/dev/null || true
-        rm -rf "${ROOT}/nodelevel/kernels/kerncraft-scratch/${DISCOSTIC_ECM_SUBDIR}" 2>/dev/null || true
-    fi
+    _discostic_cleanup_ecm
 }
 _on_exit() {
+    local rc=$?
+    trap - EXIT INT TERM
     _restore_kerncraft_scratch
     _restore_discostic_repo
+    exit "${rc}"
 }
 _install_kerncraft_scratch() {
     if [ -z "${DISCOSTIC_KERNCRAFT_SCRATCH:-}" ]; then
@@ -94,12 +124,26 @@ _install_kerncraft_scratch() {
     rm -f "${KERN_DEFAULT}"
     ln -sfn "${DISCOSTIC_KERNCRAFT_SCRATCH}" "${KERN_DEFAULT}"
 }
-trap _on_exit EXIT
+trap _on_exit EXIT INT TERM
 _install_kerncraft_scratch
 
-rm -f "${ROOT}/nodelevel/configs/${FILENAME}"*.cfg 2>/dev/null || true
+# KERNEL<digits>.cfg only. STREAM_FILE*.cfg also matched STREAM_FILE.cfg.
+_rm_numbered_ecm() {
+    local dir="$1" stem="$2" f base
+    [ -n "${stem}" ] || return 0
+    [ -d "${dir}" ] || return 0
+    shopt -s nullglob
+    for f in "${dir}/${stem}"[0-9]*.cfg; do
+        base="$(basename "${f}")"
+        if [[ "${base}" =~ ^${stem}[0-9]+\.cfg$ ]]; then
+            rm -f "${f}"
+        fi
+    done
+    shopt -u nullglob
+}
+_rm_numbered_ecm "${ROOT}/nodelevel/configs" "${FILENAME}"
 if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
-    rm -f "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}/${FILENAME}"*.cfg 2>/dev/null || true
+    _rm_numbered_ecm "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}" "${FILENAME}"
 fi
 BASE_ECM_CFG="${ROOT}/nodelevel/configs/${FILENAME}.cfg"
 if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
@@ -120,6 +164,12 @@ if [ ! -x "${ROOT}/discostic" ] && [ -x "${ROOT}/build/discostic" ]; then
 fi
 if [ ! -x "${ROOT}/discostic" ]; then
     echo "ERROR: discostic binary missing after build" >&2
+    exit 1
+fi
+P2P_LINK=$(readlink "${ROOT}/test/P2P.hpp" || true)
+echo "discostic kernel: test/P2P.hpp -> ${P2P_LINK} (expected ${FILENAME}.hpp)"
+if [ "${P2P_LINK}" != "${FILENAME}.hpp" ]; then
+    echo "ERROR: discostic was not built with ${FILENAME}.hpp" >&2
     exit 1
 fi
 
@@ -205,7 +255,10 @@ cat "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR:-}${DISCOSTIC_ECM_SUBDIR:+
     || echo "[POST-PASS1] Rank 0 cfg missing"
 
 if [ "${PART2}" != "0" ]; then
-    rm -f "${ROOT}/nodelevel/configs/${FILENAME}"*.cfg 2>/dev/null || true
+    _rm_numbered_ecm "${ROOT}/nodelevel/configs" "${FILENAME}"
+    if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
+        _rm_numbered_ecm "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}" "${FILENAME}"
+    fi
     # Re-copy per-rank files for pass2 (discostic will try to overwrite them from its
     # internal Kerncraft call, but if that fails the pre-generated files remain valid).
     if [ -f "${BASE_ECM_CFG}" ]; then
@@ -218,37 +271,79 @@ fi
 
 CSV=$(awk -F= '/^filename/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
 DMS=$(awk -F= '/^chromevizfilename/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
-[ -f "${ROOT}/${CSV}" ] && mv "${ROOT}/${CSV}" "${TC_SIM_OUT}/"
-[ -f "${ROOT}/${DMS}.dms" ] && mv "${ROOT}/${DMS}.dms" "${TC_SIM_OUT}/" || true
-[ -f "${ROOT}/${DMS}.avt" ] && mv "${ROOT}/${DMS}.avt" "${TC_SIM_OUT}/" || true
+[ -n "${CSV}" ] && [ -f "${ROOT}/${CSV}" ] && mv "${ROOT}/${CSV}" "${TC_SIM_OUT}/"
+produced_dms=0
+produced_avt=0
+if [ -n "${DMS}" ] && [ -f "${ROOT}/${DMS}.dms" ]; then
+    mv "${ROOT}/${DMS}.dms" "${TC_SIM_OUT}/"
+    produced_dms=1
+fi
+if [ -n "${DMS}" ] && [ -f "${ROOT}/${DMS}.avt" ]; then
+    mv "${ROOT}/${DMS}.avt" "${TC_SIM_OUT}/"
+    produced_avt=1
+fi
 
-# Modeled SEND/RECV event log → ITAC STF (required when chromevizfilename is set).
-if [ -n "${DMS}" ]; then
+# Stage 4 keeps the event files. Other stages drop only the files this run
+# just produced, after the pass-2 log is present. DISCOSTIC_KEEP_DMS and
+# DISCOSTIC_KEEP_STF come from sbatch --export. A failed run deletes nothing.
+keep_dms=0
+keep_stf=0
+case "${TC_STAGE_DIR}" in
+    *stage4-idlewave) keep_dms=1; keep_stf=1 ;;
+esac
+[ "${DISCOSTIC_KEEP_DMS:-0}" = 1 ] && keep_dms=1
+[ "${DISCOSTIC_KEEP_STF:-0}" = 1 ] && keep_stf=1
+
+sim_ok=1
+if [ "${PART2}" != "0" ]; then
+    if [ ! -s "${TC_SIM_OUT}/slurm-discostic-pass2.out" ]; then
+        echo "Event files: pass-2 log missing; deleting nothing" >&2
+        sim_ok=0
+    fi
+fi
+
+stf_failed=0
+if [ "${sim_ok}" = 1 ] && [ "${keep_stf}" = 1 ] && [ -n "${DMS}" ]; then
     if [ ! -f "${TC_SIM_OUT}/${DMS}.avt" ]; then
         echo "ERROR: missing ${TC_SIM_OUT}/${DMS}.avt (chromevizfilename=${DMS})" >&2
-        exit 1
-    fi
-    echo "===== ITAC STF conversion (${DMS}.avt → ${DMS}.single.stf) ====="
-    _stf_cmd=(bash "${ROOT}/visualization/convert_itac_stf.sh"
-        "${TC_SIM_OUT}/${DMS}.avt"
-        "${TC_SIM_OUT}/${DMS}.single.stf")
-    # Cap Stage 5 conversion so otf2-to-stf cannot eat the remaining walltime
-    # (large 4/8-node traces may abort; scoring still uses csv/dms/pass-2).
-    case "${TC_STAGE_DIR}" in
-        *stage5-scaling*) _stf_cmd=(timeout 180 "${_stf_cmd[@]}");;
-    esac
-    if "${_stf_cmd[@]}" && [ -f "${TC_SIM_OUT}/${DMS}.single.stf" ]; then
-        echo "STF ready: ${TC_SIM_OUT}/${DMS}.single.stf"
+        stf_failed=1
     else
+        echo "===== ITAC STF conversion (${DMS}.avt → ${DMS}.single.stf) ====="
+        _stf_cmd=(bash "${ROOT}/visualization/convert_itac_stf.sh"
+            "${TC_SIM_OUT}/${DMS}.avt"
+            "${TC_SIM_OUT}/${DMS}.single.stf")
         case "${TC_STAGE_DIR}" in
-            *stage5-scaling*)
-                echo "WARNING: STF conversion failed; keeping ${DMS}.avt (sim results are valid)" >&2
-                ;;
-            *)
-                echo "ERROR: STF conversion finished but ${DMS}.single.stf missing" >&2
-                exit 1
-                ;;
+            *stage5-scaling*) _stf_cmd=(timeout 180 "${_stf_cmd[@]}") ;;
         esac
+        if "${_stf_cmd[@]}" && [ -f "${TC_SIM_OUT}/${DMS}.single.stf" ]; then
+            echo "STF ready: ${TC_SIM_OUT}/${DMS}.single.stf"
+        else
+            case "${TC_STAGE_DIR}" in
+                *stage5-scaling*)
+                    echo "WARNING: STF conversion failed; keeping ${DMS}.avt (sim results are valid)" >&2
+                    ;;
+                *)
+                    echo "ERROR: STF conversion finished but ${DMS}.single.stf missing" >&2
+                    stf_failed=1
+                    ;;
+            esac
+        fi
+    fi
+fi
+
+if [ "${sim_ok}" = 0 ] || [ "${stf_failed}" = 1 ]; then
+    echo "Event files: run did not finish cleanly; deleting nothing" >&2
+    [ "${stf_failed}" = 1 ] && exit 1
+elif [ "${keep_dms}" = 1 ] && [ "${keep_stf}" = 1 ]; then
+    echo "Event files: keep ${DMS}.dms, ${DMS}.avt and ${DMS}.single.stf"
+else
+    if [ "${keep_dms}" = 0 ] && [ "${produced_dms}" = 1 ]; then
+        rm -f "${TC_SIM_OUT}/${DMS}.dms"
+        echo "Event files: deleted ${TC_SIM_OUT}/${DMS}.dms"
+    fi
+    if [ "${keep_stf}" = 0 ] && [ "${produced_avt}" = 1 ]; then
+        rm -f "${TC_SIM_OUT}/${DMS}.avt"
+        echo "Event files: deleted ${TC_SIM_OUT}/${DMS}.avt; STF conversion skipped"
     fi
 fi
 

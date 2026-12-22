@@ -98,6 +98,46 @@ measured_srun_to_file() {
     fi
 }
 
+# Per-rep CSV. The bench already runs 10 untimed warm-up reps.
+# No per-step barrier: wall is the slowest rank's mean step.
+# Prints: slowest_rank_mean  median_of_max  min  max  n  median_of_per_step_median
+measured_parse_steady_steps() {
+    local logfile=$1
+    python3 - "$logfile" <<'PY'
+import re, sys, statistics
+from collections import defaultdict
+path = sys.argv[1]
+by_step = defaultdict(list)
+by_rank = defaultdict(list)
+with open(path, errors="replace") as f:
+    for line in f:
+        m = re.match(r"^(\d+),(\d+),([0-9.eE+-]+),", line.strip())
+        if not m:
+            continue
+        rank, step, t = int(m.group(1)), int(m.group(2)), float(m.group(3))
+        by_step[step].append(t)
+        by_rank[rank].append((step, t))
+if not by_step:
+    sys.stderr.write("ERROR: no reps in %s\n" % path)
+    sys.exit(1)
+steps = sorted(by_step)
+scored = [max(by_step[i]) for i in steps]
+rank_med = [statistics.median(by_step[i]) for i in steps]
+rank_mean = []
+for recs in by_rank.values():
+    got = {s: t for s, t in recs if s in by_step}
+    if len(got) != len(steps):
+        continue
+    rank_mean.append(sum(got[s] for s in steps) / len(steps))
+if not rank_mean:
+    sys.stderr.write("ERROR: no complete rank in %s\n" % path)
+    sys.exit(1)
+print("%.6f %.6f %.6f %.6f %d %.6f" % (
+    max(rank_mean), statistics.median(scored),
+    min(scored), max(scored), len(scored), statistics.median(rank_med)))
+PY
+}
+
 measured_tsv_append() {
     local tsv=$1 frag=$2
     exec 9>"${TSV_LOCK}"
@@ -136,24 +176,32 @@ _measured_harvest_stf() {
     shift 3
     local dir stf dest
     dest="${prefix}/${stf_stem}.single.stf"
+    local newest="" newest_m=0 m
     for dir in "${prefix}" "$@"; do
         [ -n "${dir}" ] && [ -d "${dir}" ] || continue
         for stf in \
-            "${dir}/${stf_stem}.single.stf" \
-            "${dir}/${stf_stem}.stf" \
             "${dir}/${stf_stem}" \
-            "${dir}/${bin_stem}.single.stf" \
+            "${dir}/${stf_stem}.stf" \
+            "${dir}/${stf_stem}.single.stf" \
+            "${dir}/${bin_stem}" \
             "${dir}/${bin_stem}.stf" \
-            "${dir}/${bin_stem}"; do
+            "${dir}/${bin_stem}.single.stf"; do
             if [ -f "${stf}" ] && [ "$(wc -c < "${stf}" | tr -d ' ')" -ge 50 ]; then
-                if [ "${stf}" != "${dest}" ]; then
-                    cp -f "${stf}" "${dest}"
+                m=$(stat -c '%Y' "${stf}")
+                if [ -z "${newest}" ] || [ "${m}" -gt "${newest_m}" ]; then
+                    newest="${stf}"
+                    newest_m="${m}"
                 fi
-                echo "STF ready: ${dest}"
-                return 0
             fi
         done
     done
+    if [ -n "${newest}" ]; then
+        if [ "${newest}" != "${dest}" ]; then
+            cp -f "${newest}" "${dest}"
+        fi
+        echo "STF ready: ${dest}"
+        return 0
+    fi
     return 1
 }
 

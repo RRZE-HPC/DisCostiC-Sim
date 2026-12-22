@@ -24,6 +24,80 @@ from typing import Any
 
 # Ice Lake-SP demo clock (Fritz ICX jobs pin 2.4 GHz).
 ICX_FREQ_GHZ = 2.4
+
+# Stage 2 wall axes. The plotted wall is one scored step, not the 100-step total.
+STAGE2_WALL_YLABEL = "Wall time [s per step]"
+
+
+def stage2_scoring_counts(repo: Path | None = None) -> tuple[int, int]:
+    """Untimed warm-up and scored steps, read from the benchmarks the jobs run.
+
+    STREAM and HEAT use ``STREAM_WARMUP`` / ``HEAT_WARMUP``, then ``ntimes``
+    scored steps. Pi's loops are inclusive, so ``warmup_steps`` and
+    ``numTimeStep`` in the measured job are one below the step counts.
+    RT+OF warms up in ``main.cpp`` and scores ``numReps`` from the job command.
+    """
+    root = repo if repo is not None else Path(__file__).resolve().parents[1]
+
+    def c_define(path: Path, name: str) -> int:
+        match = re.search(rf"#define\s+{name}\s+(\d+)", path.read_text(errors="replace"))
+        if match is None:
+            raise RuntimeError(f"{name} is missing from {path}")
+        return int(match.group(1))
+
+    warm_stream = c_define(
+        root / "demo/1_triad/shared/benchmarks/mpi_stream_bench_comm.c", "STREAM_WARMUP"
+    )
+    warm_heat = c_define(root / "demo/2_heat/shared/benchmarks/heat.c", "HEAT_WARMUP")
+    rtof_src = (
+        root / "demo/4_raytracing-opticalflow/shared/rt-of-bench/src/main.cpp"
+    ).read_text(errors="replace")
+    warm_rtof = re.search(r"for \(size_t rep = 0; rep < (\d+); \+\+rep\)", rtof_src)
+    if warm_rtof is None:
+        raise RuntimeError("RT+OF warm-up loop is missing from main.cpp")
+    warm = int(warm_rtof.group(1))
+    if not (warm_stream == warm_heat == warm):
+        raise RuntimeError(
+            f"Stage 2 warm-up counts differ: STREAM {warm_stream}, "
+            f"HEAT {warm_heat}, RT+OF {warm}"
+        )
+
+    triad_job = (
+        root / "demo/1_triad/stage2-single-timestep/jobs/measured/icx-socket.sh"
+    ).read_text(errors="replace")
+    scored_stream = re.search(r"mpi_stream_bench_comm\s+\d+\s+(\d+)", triad_job)
+    if scored_stream is None:
+        raise RuntimeError("Triad Stage 2 job does not pass ntimes")
+    scored = int(scored_stream.group(1))
+
+    pi_job = (
+        root / "demo/3_pisolver-stream/stage2-single-timestep/jobs/measured/icx-socket.sh"
+    ).read_text(errors="replace")
+    pi_scored = re.search(r"numTimeStep = (\d+)", pi_job)
+    pi_warm = re.search(r"warmup_steps = (\d+)", pi_job)
+    if pi_scored is None or pi_warm is None:
+        raise RuntimeError("Pi Stage 2 job does not set the step counts")
+    if int(pi_scored.group(1)) + 1 != scored or int(pi_warm.group(1)) + 1 != warm:
+        raise RuntimeError("Pi Stage 2 step counts do not match STREAM")
+
+    rtof_job = (
+        root / "demo/4_raytracing-opticalflow/stage2-single-timestep/jobs/measured/icx-socket.sh"
+    ).read_text(errors="replace")
+    rtof_cla = re.search(r'measured_srun_to_file\s+\d+\s+"([^"]+)"', rtof_job)
+    if rtof_cla is None:
+        raise RuntimeError("RT+OF Stage 2 job does not pass numReps")
+    rtof_reps = int(rtof_cla.group(1).split()[5])
+    if rtof_reps != scored:
+        raise RuntimeError(f"RT+OF scores {rtof_reps} steps, STREAM scores {scored}")
+    return warm, scored
+
+
+def stage2_subtitle(*extra: str) -> str:
+    """Caption shared by the Stage 2 figures. Counts come from the benches."""
+    warm, scored = stage2_scoring_counts()
+    text = f"one timestep ({warm} warm-up + {scored} scored steps)"
+    tail = " · ".join(part for part in extra if part)
+    return f"{text} · {tail}" if tail else text
 CACHELINE_BYTES = 64
 HEAT_FLOPS_PER_UPDATE = 5
 HEAT_BYTES_PER_UPDATE = 32

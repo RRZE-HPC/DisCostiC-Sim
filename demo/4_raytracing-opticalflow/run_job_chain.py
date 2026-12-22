@@ -58,7 +58,34 @@ STEPS: list[Step] = [
     Step("Pre-build benchmark", command=str(TC / "shared/scripts/build_benchmark_all.sh")),
     Step("S1 measured ICX socket", TC / "stage1-ecm-modeling/jobs/measured/icx.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
     Step("S2 measured ICX socket", TC / "stage2-single-timestep/jobs/measured/icx-socket.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
-    Step("S2 sim ICX socket", TC / "stage2-single-timestep/jobs/simulated/icx-socket-100.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
+    Step("S2 sim ICX socket", TC / "stage2-single-timestep/jobs/simulated/icx-socket-1.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
+    # ICX node fill: one domain at a time, plus points inside the first domain.
+    Step("S2 fill icx-fill-1-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-1-1.sh", nodes=1, ntasks=1, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-1-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-1-1.sh", nodes=1, ntasks=1, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-2-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-2-1.sh", nodes=1, ntasks=2, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-2-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-2-1.sh", nodes=1, ntasks=2, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-4-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-4-1.sh", nodes=1, ntasks=4, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-4-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-4-1.sh", nodes=1, ntasks=4, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-6-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-6-1.sh", nodes=1, ntasks=6, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-6-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-6-1.sh", nodes=1, ntasks=6, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-8-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-8-1.sh", nodes=1, ntasks=8, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-8-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-8-1.sh", nodes=1, ntasks=8, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-10-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-10-1.sh", nodes=1, ntasks=10, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-10-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-10-1.sh", nodes=1, ntasks=10, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-12-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-12-1.sh", nodes=1, ntasks=12, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-12-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-12-1.sh", nodes=1, ntasks=12, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-14-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-14-1.sh", nodes=1, ntasks=14, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-14-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-14-1.sh", nodes=1, ntasks=14, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-16-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-16-1.sh", nodes=1, ntasks=16, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-16-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-16-1.sh", nodes=1, ntasks=16, mem_gb=80, time_h=0.7),
+    Step("S2 fill icx-fill-18-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-18-1.sh", nodes=1, ntasks=18, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-18-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-18-1.sh", nodes=1, ntasks=18, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-36-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-36-1.sh", nodes=1, ntasks=36, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-36-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-36-1.sh", nodes=1, ntasks=36, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-54-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-54-1.sh", nodes=1, ntasks=54, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-54-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-54-1.sh", nodes=1, ntasks=54, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-72-1 measured", TC / "stage2-single-timestep/jobs/measured/icx-fill-72-1.sh", nodes=1, ntasks=72, mem_gb=80, time_h=0.4),
+    Step("S2 fill icx-fill-72-1 sim", TC / "stage2-single-timestep/jobs/simulated/icx-fill-72-1.sh", nodes=1, ntasks=72, mem_gb=80, time_h=0.4),
     Step("S3 sim ICX socket 100", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-100.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
     Step("S3 sim ICX socket 1000", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-1000.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
     Step("S3 sim ICX socket 10000", TC / "stage3-multi-timestep/jobs/simulated/icx-socket-10000.sh", nodes=1, ntasks=36, mem_gb=60, time_h=0.1667),
@@ -84,7 +111,7 @@ STEPS: list[Step] = [
     Step("S5 sim weak-icx-8node", TC / "stage5-scaling/jobs/simulated/weak-icx-8node.sh", nodes=8, ntasks=576, mem_gb=200, time_h=0.1667),
     Step("S1 measured ICX tpn1", TC / "stage1-ecm-modeling/jobs/measured/icx-tpn1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
     Step("S2 measured ICX tpn1", TC / "stage2-single-timestep/jobs/measured/icx-tpn1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
-    Step("S2 sim ICX tpn1", TC / "stage2-single-timestep/jobs/simulated/icx-tpn1-100.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
+    Step("S2 sim ICX tpn1", TC / "stage2-single-timestep/jobs/simulated/icx-tpn1-1.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
     Step("S3 sim ICX tpn1 100", TC / "stage3-multi-timestep/jobs/simulated/icx-tpn1-100.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
     Step("S3 sim ICX tpn1 1000", TC / "stage3-multi-timestep/jobs/simulated/icx-tpn1-1000.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
     Step("S3 sim ICX tpn1 10000", TC / "stage3-multi-timestep/jobs/simulated/icx-tpn1-10000.sh", nodes=36, ntasks=36, mem_gb=10, time_h=0.1667),
@@ -131,20 +158,22 @@ def _stf_ok(path: Path) -> bool:
     return path.is_file() and path.stat().st_size >= 50
 
 
-def _sim_ok(sim_dir: Path, base: str, *, require_stf: bool = True) -> bool:
-    """Require pass2 wall table and {base}.single.stf (sim stages 2–5)."""
+def _sim_ok(sim_dir: Path, base: str, *, require_stf: bool = False) -> bool:
+    """Require the pass-2 wall table. Stage 4 also requires the .dms and .stf."""
     if not _pass2_ok(sim_dir):
         return False
     csv = sim_dir / f"{base}.csv"
     dms = sim_dir / f"{base}.dms"
     if csv.is_file() and csv.stat().st_size < 50:
         return False
-    if dms.is_file() and dms.stat().st_size < 50:
-        return False
     if require_stf:
+        if not dms.is_file() or dms.stat().st_size < 50:
+            return False
         stf = sim_dir / f"{base}.single.stf"
         if not stf.is_file() or stf.stat().st_size < 50:
             return False
+    elif dms.is_file() and dms.stat().st_size < 50:
+        return False
     return True
 
 
@@ -181,10 +210,10 @@ VERIFY: dict[str, Callable[[], bool]] = {
         TC / "stage1-ecm-modeling/results/measured/stage1-measured.tsv", "icx-socket"
     ),
     "S2 measured ICX socket": lambda: _tsv_has_config(
-        TC / "stage2-single-timestep/results/measured/stage2-measured-100.tsv", "icx-socket-100"
+        TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv", "icx-socket-1"
     ),
     "S2 sim ICX socket": lambda: _sim_ok(
-        TC / "stage2-single-timestep/results/simulated/icx-socket-100", "icx-socket-100"
+        TC / "stage2-single-timestep/results/simulated/icx-socket-1", "icx-socket-1"
     ),
     "S3 sim ICX socket 100": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/icx-socket-100", "icx-socket-100"
@@ -200,10 +229,10 @@ VERIFY: dict[str, Callable[[], bool]] = {
         TC / "stage1-ecm-modeling/results/measured/stage1-measured.tsv", "icx-tpn1"
     ),
     "S2 measured ICX tpn1": lambda: _tsv_has_config(
-        TC / "stage2-single-timestep/results/measured/stage2-measured-100.tsv", "icx-tpn1-100"
+        TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv", "icx-tpn1-1"
     ),
     "S2 sim ICX tpn1": lambda: _sim_ok(
-        TC / "stage2-single-timestep/results/simulated/icx-tpn1-100", "icx-tpn1-100"
+        TC / "stage2-single-timestep/results/simulated/icx-tpn1-1", "icx-tpn1-1"
     ),
     "S3 sim ICX tpn1 100": lambda: _sim_ok(
         TC / "stage3-multi-timestep/results/simulated/icx-tpn1-100", "icx-tpn1-100"
@@ -222,7 +251,7 @@ VERIFY: dict[str, Callable[[], bool]] = {
         TC / "stage4-idlewave/results/measured-trace/icx/rtof-idlewave-measured.single.stf"
     ),
     "S4 sim ICX idlewave": lambda: _sim_ok(
-        TC / "stage4-idlewave/results/simulated/icx", "rtof-idlewave"
+        TC / "stage4-idlewave/results/simulated/icx", "rtof-idlewave", require_stf=True
     ),
     "S5 measured strong-icx-1node": lambda: _verify_s5_meas("strong-icx-1node"),
     "S5 sim strong-icx-1node": lambda: _verify_s5_sim("strong-icx-1node"),
@@ -243,7 +272,25 @@ VERIFY: dict[str, Callable[[], bool]] = {
 }
 
 
+def _verify_fill(label: str) -> bool:
+    """S2 fill icx-fill-<n>-1 measured|sim."""
+    parts = label.split()
+    if len(parts) != 4 or parts[0] != "S2" or parts[1] != "fill":
+        return False
+    name, kind = parts[2], parts[3]
+    stage = TC / "stage2-single-timestep"
+    if kind == "measured":
+        tsv = stage / "results/measured/stage2-measured-1.tsv"
+        out = stage / "results/measured" / f"{name}.out"
+        return _tsv_has_config(tsv, name) and out.is_file() and out.stat().st_size > 20
+    if kind == "sim":
+        return _sim_ok(stage / "results/simulated" / name, name)
+    return False
+
+
 def step_verified(step: Step) -> bool:
+    if step.label.startswith("S2 fill "):
+        return _verify_fill(step.label)
     check = VERIFY.get(step.label)
     return check() if check else False
 
@@ -257,10 +304,10 @@ def run(cmd: list[str], *, cwd: Path = ROOT) -> subprocess.CompletedProcess[str]
     return subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, check=False)
 
 
-def submit_batch(script: Path) -> int:
+def submit_batch(script: Path, extra: list[str] | None = None) -> int:
     if not script.is_file():
         raise FileNotFoundError(f"Job script not found: {script}")
-    proc = run(["sbatch", str(script)], cwd=TC)
+    proc = run(["sbatch", *(extra or []), str(script)], cwd=TC)
     if proc.returncode != 0:
         raise RuntimeError(
             f"sbatch failed ({proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}"
@@ -431,6 +478,16 @@ def parse_args() -> argparse.Namespace:
             "Slurm keeps the order. The default still waits for each job in this terminal."
         ),
     )
+    parser.add_argument(
+        "--keep-dms",
+        action="store_true",
+        help="Keep each submitted simulation's .dms. Stage 4 keeps it anyway.",
+    )
+    parser.add_argument(
+        "--keep-stf",
+        action="store_true",
+        help="Convert and keep each submitted simulation's .avt and .stf. Stage 4 does this anyway.",
+    )
     return parser.parse_args()
 
 
@@ -466,6 +523,8 @@ def main() -> int:
             demo_dir=TC,
             dry_run=args.dry_run,
             log=log,
+            keep_dms=args.keep_dms,
+            keep_stf=args.keep_stf,
         )
         return 0
 
@@ -479,13 +538,17 @@ def main() -> int:
         if args.dry_run:
             if step.command:
                 log(f"  would run: bash {step.command}")
-            elif step.nodes:
-                log(
-                    f"  would sbatch: {step.script} "
-                    f"[{step.nodes}n/{step.ntasks}t/{step.mem_gb}G/{step.time_h}h]"
-                )
             else:
-                log(f"  would sbatch: {step.script}")
+                extra = job_chain_slurm.export_argv(keep_dms=args.keep_dms, keep_stf=args.keep_stf)
+                detail = ""
+                if step.nodes:
+                    detail = f" [{step.nodes}n/{step.ntasks}t/{step.mem_gb}G/{step.time_h}h]"
+                log("  would sbatch" + detail + ": " + " ".join(["sbatch", *extra, str(step.script)]))
+                note = job_chain_slurm.event_file_decision(
+                    step.script, keep_dms=args.keep_dms, keep_stf=args.keep_stf
+                )
+                if note:
+                    log("  event files: " + note)
             continue
 
         if step.command:
@@ -495,7 +558,10 @@ def main() -> int:
             log("  local command finished OK")
             continue
 
-        job_id = submit_batch(step.script)
+        job_id = submit_batch(
+            step.script,
+            job_chain_slurm.export_argv(keep_dms=args.keep_dms, keep_stf=args.keep_stf),
+        )
         log(f"  submitted job {job_id}")
         wait_for_job(job_id, step.label, args.poll_interval, args.heartbeat)
         if not args.force and not step_verified(step):

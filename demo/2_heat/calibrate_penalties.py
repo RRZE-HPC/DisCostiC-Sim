@@ -73,12 +73,12 @@ def set_penalty(cfg: Path, penalty_ns: float) -> None:
 CASES: list[tuple[str, str, str, int, Path, Path, Path]] = [
     (
         "2",
-        "icx-tpn1-100",
-        "icx-tpn1-100",
-        100,
-        TC / "stage2-single-timestep/results/measured/stage2-measured-100.tsv",
-        TC / "stage2-single-timestep/results/simulated/icx-tpn1-100",
-        TC / "stage2-single-timestep/configs-penalty/icx-tpn1-100.cfg",
+        "icx-tpn1-1",
+        "icx-tpn1-1",
+        1,
+        TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv",
+        TC / "stage2-single-timestep/results/simulated/icx-tpn1-1",
+        TC / "stage2-single-timestep/configs-penalty/icx-tpn1-1.cfg",
     ),
     (
         "3",
@@ -107,15 +107,6 @@ CASES: list[tuple[str, str, str, int, Path, Path, Path]] = [
         TC / "stage3-multi-timestep/results/simulated/icx-tpn1-10000",
         TC / "stage3-multi-timestep/configs-penalty/icx-tpn1-10000.cfg",
     ),
-    (
-        "4",
-        "icx",
-        "icx",
-        45,
-        TC / "stage4-idlewave/results/measured/stage4-measured.tsv",
-        TC / "stage4-idlewave/results/simulated/icx",
-        TC / "stage4-idlewave/configs-penalty/icx-idlewave.cfg",
-    ),
 ]
 for kind in ("strong", "weak"):
     for nodes in (1, 2, 4, 8, 16, 32):
@@ -133,10 +124,23 @@ for kind in ("strong", "weak"):
         )
 
 
-def main() -> int:
+STAGE2_1STEP: list[tuple[str, str, str, int, Path, Path, Path]] = [
+    (
+        "2",
+        "icx-tpn1-1",
+        "icx-tpn1-1",
+        1,
+        TC / "stage2-single-timestep/results/measured/stage2-measured-1.tsv",
+        TC / "stage2-single-timestep/results/simulated/icx-tpn1-1",
+        TC / "stage2-single-timestep/configs-penalty/icx-tpn1-1.cfg",
+    ),
+]
+
+
+def run(cases: list[tuple[str, str, str, int, Path, Path, Path]], out_path: Path) -> int:
     active: list[list[str]] = []
     skipped: list[str] = []
-    for stage, cfg, tsv_cfg, n_fallback, tsv, sim_dir, pen_cfg in CASES:
+    for stage, cfg, tsv_cfg, n_fallback, tsv, sim_dir, pen_cfg in cases:
         meas = last_meas(tsv, tsv_cfg)
         sim = sim_wall(sim_dir)
         if meas is None or sim is None:
@@ -174,8 +178,8 @@ def main() -> int:
             f"err={err*100:+.2f}% penalty={penalty_ns:.0f} ns/step"
         )
 
-    ACTIVE_TSV.write_text("")
-    with ACTIVE_TSV.open("w", newline="") as fh:
+    out_path.write_text("")
+    with out_path.open("w", newline="") as fh:
         w = csv.writer(fh, delimiter="\t")
         w.writerow(
             [
@@ -190,10 +194,20 @@ def main() -> int:
             ]
         )
         w.writerows(active)
-    print(f"wrote {ACTIVE_TSV} ({len(active)} cases)")
+    print(f"wrote {out_path} ({len(active)} cases)")
     for line in skipped:
         print(f"  skip {line}")
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args == ["--stage2-1step"]:
+        return run(STAGE2_1STEP, TC / "penalty_active_1step.tsv")
+    if args:
+        print("usage: calibrate_penalties.py [--stage2-1step]", file=sys.stderr)
+        return 2
+    return run(CASES, ACTIVE_TSV)
 
 
 if __name__ == "__main__":

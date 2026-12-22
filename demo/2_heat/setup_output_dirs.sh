@@ -11,10 +11,15 @@ mkdir -p \
   "${SCRIPT_DIR}/stage1-ecm-modeling/figures" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/measured" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/measured/icx-onenode-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/measured/icx-onenode-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-socket-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-socket-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-tpn1-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-tpn1-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-onenode-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-onenode-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/simulated-penalty/icx-tpn1-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/simulated-penalty/icx-tpn1-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/figures" \
   "${SCRIPT_DIR}/stage2-single-timestep/figures-penalty" \
   "${SCRIPT_DIR}/stage3-multi-timestep/results/measured" \
@@ -32,9 +37,7 @@ mkdir -p \
   "${SCRIPT_DIR}/stage4-idlewave/results/measured/icx" \
   "${SCRIPT_DIR}/stage4-idlewave/results/measured-trace/icx" \
   "${SCRIPT_DIR}/stage4-idlewave/results/simulated/icx" \
-  "${SCRIPT_DIR}/stage4-idlewave/results/simulated-penalty/icx" \
   "${SCRIPT_DIR}/stage4-idlewave/figures" \
-  "${SCRIPT_DIR}/stage4-idlewave/figures-penalty" \
   "${SCRIPT_DIR}/stage5-scaling/figures" \
   "${SCRIPT_DIR}/stage5-scaling/figures-penalty" \
   "${SCRIPT_DIR}/stage5-scaling/results/measured" \

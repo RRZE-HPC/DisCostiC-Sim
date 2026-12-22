@@ -18,6 +18,9 @@
 #include <fstream>
 #include <thread>
 #include <random>
+#include <cstdlib>
+#include <cstring>
+#include <sched.h>
 
 #ifdef USE_HYBRID_OPENMP
 #include <omp.h>
@@ -575,6 +578,35 @@ int main( int argc, char *argv[] )
                 //std::cout << "Rank" << "," << "NITER" << "," << "Triad Time" << "," << "Pi Time" << "," << "Metric" << std::endl;
                 if (gridrank == 0)
                     std::cout << "Rank" << "," << "NITER" << "," << "TriadTime" << "," << "PiTime" << "," << "TimePerReps" << "," << "Performance" << std::endl;
+
+				/* PI_IDLEWAVE_RANK/STEP/MULT: gridrank R at step S does MULT extra
+				   Pi solves after the normal Pi solve and before the halo.
+				   Off unless all three are set. Rank is the ring position. */
+				int idle_rank = -1, idle_step = -1, idle_mult = 0;
+				{
+					const char *env_rank = std::getenv("PI_IDLEWAVE_RANK");
+					const char *env_step = std::getenv("PI_IDLEWAVE_STEP");
+					const char *env_mult = std::getenv("PI_IDLEWAVE_MULT");
+					if (env_rank && env_step && env_mult) {
+						idle_rank = std::atoi(env_rank);
+						idle_step = std::atoi(env_step);
+						idle_mult = std::atoi(env_mult);
+					}
+				}
+				const char *timing_path = std::getenv("PI_STEP_TIMING");
+				const int timing = timing_path && timing_path[0];
+				std::vector<double> settle;
+				const int nlog = static_cast<int>(nTimeStep) + 1;
+				std::vector<double> log_comp, log_inj, log_wait, log_comp_start, log_inj_end, log_step_end;
+				if (timing) {
+					log_comp.assign(nlog, 0.0);
+					log_inj.assign(nlog, 0.0);
+					log_wait.assign(nlog, 0.0);
+					log_comp_start.assign(nlog, 0.0);
+					log_inj_end.assign(nlog, 0.0);
+					log_step_end.assign(nlog, 0.0);
+				}
+
 				for ( std::size_t timeStep = 0 ; timeStep <= nTimeStep ; timeStep++ )
 				{
 					double step_triad_time = 0.0;
@@ -600,6 +632,8 @@ int main( int argc, char *argv[] )
 							 */
 							//if( gridrank == 0 && timeStep == 0) std::cout << "\nComputation: memory-bound triad benchmark" <<std::endl;
 
+							if (timing)
+								log_comp_start[timeStep] = MPI_Wtime();
 							auto triad_start = std::chrono::high_resolution_clock::now();
                             TRIAD(arrayElements, A, B, C, scalar);
                             auto triad_stop = std::chrono::high_resolution_clock::now();
@@ -674,11 +708,48 @@ int main( int argc, char *argv[] )
 						/// inject idle period with an extra work for a processor for extraItTimeStep iteration and IdlePeriodRank
 						/**MPI4LB varaibles**/
                         auto pi_start = std::chrono::high_resolution_clock::now();
+                        double pi_w0 = (idle_mult > 0 && gridrank == idle_rank && static_cast<int>(timeStep) < idle_step) ? MPI_Wtime() : 0.0;
                         PISOLVER(sum, x, nSteps, gridNTasks, gridrank, stepLength);
                         auto pi_stop = std::chrono::high_resolution_clock::now();
                         std::chrono::duration<double> pi_duration = pi_stop - pi_start;
                         step_pi_time = pi_duration.count();
                         pi_time = step_pi_time;
+                        if (idle_mult > 0 && gridrank == idle_rank && static_cast<int>(timeStep) < idle_step)
+                            settle.push_back(MPI_Wtime() - pi_w0);
+                        if (timing)
+                            log_comp[timeStep] = MPI_Wtime() - log_comp_start[timeStep];
+                        if (idle_mult > 0 && gridrank == idle_rank && static_cast<int>(timeStep) == idle_step) {
+                            if (settle.empty()) {
+                                std::cerr << "idlewave_delay ERROR: no settling samples" << std::endl;
+                                MPI_Abort(MPI_COMM_WORLD, 1);
+                            }
+                            std::vector<double> sorted = settle;
+                            std::sort(sorted.begin(), sorted.end());
+                            double median = (sorted.size() % 2) ? sorted[sorted.size() / 2]
+                                : 0.5 * (sorted[sorted.size() / 2 - 1] + sorted[sorted.size() / 2]);
+                            double target = static_cast<double>(idle_mult) * median;
+                            double tinj0 = MPI_Wtime();
+                            double first25 = -1.0;
+                            int extra = 0;
+                            do {
+                                PISOLVER(sum, x, nSteps, gridNTasks, gridrank, stepLength);
+                                ++extra;
+                                if (extra == 25)
+                                    first25 = MPI_Wtime() - tinj0;
+                            } while ((MPI_Wtime() - tinj0) < target && extra < 1000000);
+                            double achieved = MPI_Wtime() - tinj0;
+                            std::cout << "idlewave_delay rank=" << gridrank
+                                      << " step=" << timeStep
+                                      << " median_first_comp_s=" << median
+                                      << " target_s=" << target
+                                      << " achieved_s=" << achieved
+                                      << " extra_ops=" << extra
+                                      << " first25_s=" << first25 << std::endl;
+                            if (timing)
+                                log_inj[timeStep] = achieved;
+                        }
+                        if (timing)
+                            log_inj_end[timeStep] = MPI_Wtime();
 
 #ifdef USE_IDLEPERIOD_CUSTOM
 						if( gridrank == 0 && timeStep == 0)
@@ -1145,7 +1216,63 @@ int main( int argc, char *argv[] )
 							}
 #endif
 
+							if (timing)
+								log_step_end[timeStep] = MPI_Wtime();
+
 							} //!< MAINtimeStep
+
+							if (timing) {
+								for (int s = 0; s < nlog - 1; ++s)
+									log_wait[s] = log_comp_start[s + 1] - log_inj_end[s];
+								log_wait[nlog - 1] = log_step_end[nlog - 1] - log_inj_end[nlog - 1];
+
+								char node_name[MPI_MAX_PROCESSOR_NAME];
+								int node_len = 0;
+								MPI_Get_processor_name(node_name, &node_len);
+								int core = sched_getcpu();
+								int nprocs = 0;
+								MPI_Comm_size(MPI_COMM_WORLD, &nprocs);
+								std::vector<double> local(static_cast<std::size_t>(nlog) * 3);
+								for (int s = 0; s < nlog; ++s) {
+									local[3 * s + 0] = log_comp[s];
+									local[3 * s + 1] = log_inj[s];
+									local[3 * s + 2] = log_wait[s];
+								}
+								std::vector<double> all;
+								std::vector<int> meta_local = {rank, gridrank, core};
+								std::vector<int> meta_all;
+								std::vector<char> nodes_all;
+								if (gridrank == 0) {
+									all.resize(static_cast<std::size_t>(nprocs) * nlog * 3);
+									meta_all.resize(static_cast<std::size_t>(nprocs) * 3);
+									nodes_all.resize(static_cast<std::size_t>(nprocs) * MPI_MAX_PROCESSOR_NAME);
+								}
+								MPI_Gather(local.data(), nlog * 3, MPI_DOUBLE,
+								           gridrank == 0 ? all.data() : nullptr,
+								           nlog * 3, MPI_DOUBLE, 0, comm_cart);
+								MPI_Gather(meta_local.data(), 3, MPI_INT,
+								           gridrank == 0 ? meta_all.data() : nullptr,
+								           3, MPI_INT, 0, comm_cart);
+								MPI_Gather(node_name, MPI_MAX_PROCESSOR_NAME, MPI_CHAR,
+								           gridrank == 0 ? nodes_all.data() : nullptr,
+								           MPI_MAX_PROCESSOR_NAME, MPI_CHAR, 0, comm_cart);
+								if (gridrank == 0) {
+									std::ofstream fp(timing_path);
+									fp << "world_rank,gridrank,node,core,step,t_comp,t_injected,t_wait\n";
+									fp << std::scientific;
+									fp.precision(9);
+									for (int r = 0; r < nprocs; ++r) {
+										const char *nd = &nodes_all[static_cast<std::size_t>(r) * MPI_MAX_PROCESSOR_NAME];
+										for (int s = 0; s < nlog; ++s) {
+											int idx = (r * nlog + s) * 3;
+											fp << meta_all[3 * r] << "," << meta_all[3 * r + 1] << ","
+											   << nd << "," << meta_all[3 * r + 2] << "," << s << ","
+											   << all[idx] << "," << all[idx + 1] << ","
+											   << all[idx + 2] << "\n";
+										}
+									}
+								}
+							}
 
                             //MPI_Reduce(&triad_time, &max_triad_time, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
 

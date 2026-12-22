@@ -9,6 +9,7 @@
 #SBATCH --partition=spr1tb
 #SBATCH --nodes=1
 #SBATCH --ntasks=52
+#SBATCH --exclusive
 #SBATCH --time=00:10:00
 #SBATCH --mem=60G
 #SBATCH --export=NONE
@@ -22,7 +23,9 @@ module load intel/2023.2.1 intelmpi/2021.16.0 2>/dev/null || module load intel/2
 source "${REPO_ROOT}/shared/scripts/measured_common.sh"
 measured_benchmark_prepare
 FRAG="${OUT}/tsv_fragments/job_${SLURM_JOB_ID}.tsv"
-srun --cpu-freq=2000000-2000000:performance -n 52 ./mpi_stream_bench_comm 1073741824 100 | tee "${OUT}/spr-socket-100.out"
+srun --cpu-freq=2000000-2000000:performance \
+    --cpu-bind=map_cpu:$(seq -s, 0 51) -n 52 \
+    ./mpi_stream_bench_comm 1073741824 100 | tee "${OUT}/spr-socket-100.out"
 line=$(grep '^wall_seconds=' "${OUT}/spr-socket-100.out" | tail -1)
 wall=$(echo "${line}" | sed -n 's/.*wall_seconds=\([^ ]*\).*/\1/p')
 bw=$(echo "${line}" | sed -n 's/.*bw_gb_s=\([^ ]*\).*/\1/p')

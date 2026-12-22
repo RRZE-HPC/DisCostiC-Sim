@@ -1,6 +1,7 @@
 #ifndef P2P_HPP
 #define P2P_HPP
 #include <tuple>
+#include <iostream>
 #include <mpi.h>
 #include <string>
 
@@ -67,37 +68,52 @@ namespace DisCosTiC
 
 			if (task_per_node_ != 1)
 			{
+				// Ranks on this MPI process's node. A last node with more ranks
+				// than one socket still uses one socket's ECM (min(ranks, 36)).
+				int ranks_on_node = task_per_node_;
+				bool last_node = false;
 				if (systemsize <= task_per_node_)
+					ranks_on_node = systemsize;
+				else if (remainder_cores != 0 && core > systemsize - remainder_cores)
 				{
-					Nlocal = Nlocal * std::min(task_per_node_, cores_per_socket);
-                    Nsteps_local = Nsteps_local * std::min(task_per_node_, cores_per_socket);
-					ECM_core = std::min(task_per_node_, cores_per_socket);
+					ranks_on_node = remainder_cores;
+					last_node = true;
 				}
-				else if (remainder_cores == 0)
+				int ecm = std::min(ranks_on_node, cores_per_socket);
+				// STREAM is memory-bound: the n-core ECM already prices the
+				// whole socket's bytes, so multiply the per-rank share back up
+				// by the capped core count. DIVIDE is compute-bound and does
+				// not get faster per byte, so its work stays (Nsteps/n)*cores
+				// per socket and the time scales as 1/n. tpn=1 is unchanged.
+				Nlocal = Nlocal * ecm;
+				Nsteps_local = Nsteps_local * cores_per_socket;
+				ECM_core = ecm;
+				if (process_Rank == 0 || process_Rank == systemsize - remainder_cores + 1)
 				{
-					Nlocal = Nlocal * std::min(task_per_node_, cores_per_socket);
-                    Nsteps_local = Nsteps_local * std::min(task_per_node_, cores_per_socket);
-					ECM_core = std::min(task_per_node_, cores_per_socket);
-				}
-				else
-				{
-					if (core <= systemsize - remainder_cores)
-					{
-						Nlocal = Nlocal * std::min(task_per_node_, cores_per_socket);
-                        Nsteps_local = Nsteps_local * std::min(task_per_node_, cores_per_socket);
-						ECM_core = std::min(task_per_node_, cores_per_socket);
-					}
-					else
-					{
-						Nlocal = Nlocal * remainder_cores;
-                        Nsteps_local = Nsteps_local * remainder_cores;
-						ECM_core = remainder_cores;
-					}
+					std::cout << "[pitriad-work] rank=" << process_Rank
+					          << " Nlocal=" << Nlocal
+					          << " N/n=" << (N_ / primary_processes)
+					          << " Nsteps_local=" << Nsteps_local
+					          << " Nsteps/n=" << (Nsteps / primary_processes)
+					          << " ECM_core=" << ECM_core
+					          << " ranks_on_node=" << ranks_on_node
+					          << std::endl;
 				}
 			}
 			else
 			{
 				Nsteps_local = Nsteps_local * cores_per_socket;
+				if (process_Rank == 0)
+				{
+					std::cout << "[pitriad-work] rank=" << process_Rank
+					          << " Nlocal=" << Nlocal
+					          << " N/n=" << (N_ / primary_processes)
+					          << " Nsteps_local=" << Nsteps_local
+					          << " Nsteps/n=" << (Nsteps / primary_processes)
+					          << " ECM_core=" << ECM_core
+					          << " ranks_on_node=1"
+					          << std::endl;
+				}
 			}
 
 			for (auto rank : DisCosTiC::getRange(systemsize))

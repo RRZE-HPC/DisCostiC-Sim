@@ -1,7 +1,7 @@
 #!/bin/bash
 #    \Copyright © 2026 HPC, FAU Erlangen-Nuremberg. All rights reserved.
 #
-# Purpose: Shared DisCostiC simulation job workflow for STREAM_COLLECTIVE (FILE + Kerncraft stream-triad).
+# Purpose: Shared DisCostiC simulation job workflow for STREAM_COLLECTIVE.
 
 set -euo pipefail
 : "${TC_STAGE_DIR:?TC_STAGE_DIR must be set}"
@@ -12,12 +12,23 @@ set -euo pipefail
 _COMMON_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TC_ROOT="$(cd "${_COMMON_SCRIPT_DIR}/../.." && pwd)"
 ROOT="${DISCOSTIC_ROOT:-${DISCOSTIC_EXTENSION_ROOT:-$(cd "${TC_ROOT}/../.." && pwd)}}"
-LOCKFILE="${TC_ROOT}/.discostic_workspace.lock"
+# One lock for the shared DisCostiC tree, so two jobs cannot rewrite
+# config.cfg and the binary at the same time.
+LOCKFILE="${ROOT}/.discostic_workspace.lock"
 JOB_ID="${SLURM_JOB_ID:-local}"
 JOB_CFG="${TC_ROOT}/job_configs/job_${JOB_ID}.cfg"
 
-module load python git cmake likwid intel/2023.2.1 intelmpi/2021.16.0 2>/dev/null \
-    || module load python git cmake likwid intel/2025.2.0 intelmpi/2021.16.0
+# Simulated side uses the existing shared ./discostic (intel/2023.2.1 + intelmpi/2021.16.0).
+# Do not fall back to another compiler or MPI, and do not rebuild the binary.
+module load python git cmake likwid intel/2023.2.1 intelmpi/2021.16.0
+echo "===== module versions (simulated) ====="
+echo "intel: intel/2023.2.1"
+echo "intelmpi: intelmpi/2021.16.0"
+echo "I_MPI_ROOT=${I_MPI_ROOT:-unset}"
+icx --version 2>/dev/null | head -1 || true
+module list 2>&1 || true
+echo "discostic binary: ${ROOT:-}/discostic (not rebuilt by this demo)"
+echo "======================================="
 VENV="${ROOT}/.venv-discostic"
 # Fritz has no python3-devel, so a venv built from /usr/bin/python3 cannot
 # compile pycachesim (Kerncraft dependency: Python.h is missing). The loaded
@@ -97,31 +108,62 @@ _install_kerncraft_scratch() {
 trap _on_exit EXIT
 _install_kerncraft_scratch
 
-rm -f "${ROOT}/nodelevel/configs/${FILENAME}"*.cfg 2>/dev/null || true
+# KERNEL<digits>.cfg only. STREAM_COLLECTIVE*.cfg also matched the hand file.
+_rm_numbered_ecm() {
+    local dir="$1" stem="$2" f base
+    [ -n "${stem}" ] || return 0
+    [ -d "${dir}" ] || return 0
+    shopt -s nullglob
+    for f in "${dir}/${stem}"[0-9]*.cfg; do
+        base="$(basename "${f}")"
+        if [[ "${base}" =~ ^${stem}[0-9]+\.cfg$ ]]; then
+            rm -f "${f}"
+        fi
+    done
+    shopt -u nullglob
+}
+_rm_numbered_ecm "${ROOT}/nodelevel/configs" "${FILENAME}"
 if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
-    rm -f "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}/${FILENAME}"*.cfg 2>/dev/null || true
+    _rm_numbered_ecm "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}" "${FILENAME}"
 fi
 BASE_ECM_CFG="${ROOT}/nodelevel/configs/${FILENAME}.cfg"
 if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
     BASE_ECM_CFG="${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}/${FILENAME}.cfg"
 fi
 
-ln -sfn "${FILENAME}.hpp" "${ROOT}/test/P2P.hpp"
-touch "${ROOT}/include/Grid.hpp"
-# Always rebuild after linking the benchmark kernel into P2P.hpp. Skipping this
-# when ./discostic already exists reuses a binary compiled against a different
-# kernel (e.g. HEAT) and produces zero-byte sends / zero COMP bufSize.
-[ ! -d "${ROOT}/build" ] && cmake -S "${ROOT}" -B "${ROOT}/build"
-make -C "${ROOT}/build" discostic
-# CMake RUNTIME_OUTPUT_DIRECTORY writes to ${ROOT}/discostic; copy from build/
-# only if that layout is not used.
-if [ ! -x "${ROOT}/discostic" ] && [ -x "${ROOT}/build/discostic" ]; then
-    cp "${ROOT}/build/discostic" "${ROOT}/discostic"
-fi
+# Reuse the shared ./discostic when it already exists. Do not rebuild it.
+# If it is missing, stop. The chain prints the build commands.
 if [ ! -x "${ROOT}/discostic" ]; then
-    echo "ERROR: discostic binary missing after build" >&2
+    echo "ERROR: ${ROOT}/discostic is missing. Build it before this job:" >&2
+    echo "  module load intel/2023.2.1 intelmpi/2021.16.0 cmake" >&2
+    echo "  ln -sfn STREAM_COLLECTIVE.hpp test/P2P.hpp" >&2
+    echo "  cmake -S . -B build" >&2
+    echo "  make -C build discostic" >&2
     exit 1
 fi
+EXPECTED_SHA_FILE="${TC_ROOT}/chain-logs/discostic.sha256"
+if [ ! -f "${EXPECTED_SHA_FILE}" ]; then
+    echo "ERROR: missing checksum file ${EXPECTED_SHA_FILE}" >&2
+    echo "ERROR: submit the simulation through run_job_chain.py so the checksum is recorded." >&2
+    exit 1
+fi
+EXPECTED_SHA=$(awk '{print $1; exit}' "${EXPECTED_SHA_FILE}")
+ACTUAL_SHA=$(sha256sum "${ROOT}/discostic" | awk '{print $1}')
+echo "discostic sha256 expected=${EXPECTED_SHA}"
+echo "discostic sha256 actual  =${ACTUAL_SHA}"
+if [ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]; then
+    echo "ERROR: ${ROOT}/discostic checksum differs from ${EXPECTED_SHA_FILE}." >&2
+    echo "ERROR: expected ${EXPECTED_SHA}" >&2
+    echo "ERROR: actual   ${ACTUAL_SHA}" >&2
+    echo "ERROR: aborting. This job does not rebuild DisCostiC." >&2
+    exit 1
+fi
+if ! grep -a -q "Collective Performance Analysis (Multiple Sizes)" "${ROOT}/discostic"; then
+    echo "ERROR: ${ROOT}/discostic does not contain the collective analysis output." >&2
+    echo "Rebuild with test/STREAM_COLLECTIVE.hpp linked as test/P2P.hpp." >&2
+    exit 1
+fi
+echo "Using existing ${ROOT}/discostic ($(stat -c '%y %s' "${ROOT}/discostic"))"
 
 # Pre-generate the ECM cfg from the shell (venv is active here) before launching MPI.
 # Discostic's internal Kerncraft call via system() may fail in the MPI environment if
@@ -205,7 +247,10 @@ cat "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR:-}${DISCOSTIC_ECM_SUBDIR:+
     || echo "[POST-PASS1] Rank 0 cfg missing"
 
 if [ "${PART2}" != "0" ]; then
-    rm -f "${ROOT}/nodelevel/configs/${FILENAME}"*.cfg 2>/dev/null || true
+    _rm_numbered_ecm "${ROOT}/nodelevel/configs" "${FILENAME}"
+    if [ -n "${DISCOSTIC_ECM_SUBDIR:-}" ]; then
+        _rm_numbered_ecm "${ROOT}/nodelevel/configs/${DISCOSTIC_ECM_SUBDIR}" "${FILENAME}"
+    fi
     # Re-copy per-rank files for pass2 (discostic will try to overwrite them from its
     # internal Kerncraft call, but if that fails the pre-generated files remain valid).
     if [ -f "${BASE_ECM_CFG}" ]; then
@@ -218,37 +263,79 @@ fi
 
 CSV=$(awk -F= '/^filename/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
 DMS=$(awk -F= '/^chromevizfilename/ {gsub(/#.*/,"",$2); gsub(/ /,"",$2); print $2; exit}' config.cfg)
-[ -f "${ROOT}/${CSV}" ] && mv "${ROOT}/${CSV}" "${TC_SIM_OUT}/"
-[ -f "${ROOT}/${DMS}.dms" ] && mv "${ROOT}/${DMS}.dms" "${TC_SIM_OUT}/" || true
-[ -f "${ROOT}/${DMS}.avt" ] && mv "${ROOT}/${DMS}.avt" "${TC_SIM_OUT}/" || true
+[ -n "${CSV}" ] && [ -f "${ROOT}/${CSV}" ] && mv "${ROOT}/${CSV}" "${TC_SIM_OUT}/"
+produced_dms=0
+produced_avt=0
+if [ -n "${DMS}" ] && [ -f "${ROOT}/${DMS}.dms" ]; then
+    mv "${ROOT}/${DMS}.dms" "${TC_SIM_OUT}/"
+    produced_dms=1
+fi
+if [ -n "${DMS}" ] && [ -f "${ROOT}/${DMS}.avt" ]; then
+    mv "${ROOT}/${DMS}.avt" "${TC_SIM_OUT}/"
+    produced_avt=1
+fi
 
-# Modeled SEND/RECV event log → ITAC STF (required when chromevizfilename is set).
-if [ -n "${DMS}" ]; then
+# Stage 4 keeps the event files. Other stages drop only the files this run
+# just produced, after the pass-2 log is present. DISCOSTIC_KEEP_DMS and
+# DISCOSTIC_KEEP_STF come from sbatch --export. A failed run deletes nothing.
+keep_dms=0
+keep_stf=0
+case "${TC_STAGE_DIR}" in
+    *stage4-idlewave) keep_dms=1; keep_stf=1 ;;
+esac
+[ "${DISCOSTIC_KEEP_DMS:-0}" = 1 ] && keep_dms=1
+[ "${DISCOSTIC_KEEP_STF:-0}" = 1 ] && keep_stf=1
+
+sim_ok=1
+if [ "${PART2}" != "0" ]; then
+    if [ ! -s "${TC_SIM_OUT}/slurm-discostic-pass2.out" ]; then
+        echo "Event files: pass-2 log missing; deleting nothing" >&2
+        sim_ok=0
+    fi
+fi
+
+stf_failed=0
+if [ "${sim_ok}" = 1 ] && [ "${keep_stf}" = 1 ] && [ -n "${DMS}" ]; then
     if [ ! -f "${TC_SIM_OUT}/${DMS}.avt" ]; then
         echo "ERROR: missing ${TC_SIM_OUT}/${DMS}.avt (chromevizfilename=${DMS})" >&2
-        exit 1
-    fi
-    echo "===== ITAC STF conversion (${DMS}.avt → ${DMS}.single.stf) ====="
-    _stf_cmd=(bash "${ROOT}/visualization/convert_itac_stf.sh"
-        "${TC_SIM_OUT}/${DMS}.avt"
-        "${TC_SIM_OUT}/${DMS}.single.stf")
-    # Cap Stage 5 conversion so otf2-to-stf cannot eat the remaining walltime
-    # (large 4/8-node traces may abort; scoring still uses csv/dms/pass-2).
-    case "${TC_STAGE_DIR}" in
-        *stage5-scaling*) _stf_cmd=(timeout 180 "${_stf_cmd[@]}");;
-    esac
-    if "${_stf_cmd[@]}" && [ -f "${TC_SIM_OUT}/${DMS}.single.stf" ]; then
-        echo "STF ready: ${TC_SIM_OUT}/${DMS}.single.stf"
+        stf_failed=1
     else
+        echo "===== ITAC STF conversion (${DMS}.avt → ${DMS}.single.stf) ====="
+        _stf_cmd=(bash "${ROOT}/visualization/convert_itac_stf.sh"
+            "${TC_SIM_OUT}/${DMS}.avt"
+            "${TC_SIM_OUT}/${DMS}.single.stf")
         case "${TC_STAGE_DIR}" in
-            *stage5-scaling*)
-                echo "WARNING: STF conversion failed; keeping ${DMS}.avt (sim results are valid)" >&2
-                ;;
-            *)
-                echo "ERROR: STF conversion finished but ${DMS}.single.stf missing" >&2
-                exit 1
-                ;;
+            *stage5-scaling*) _stf_cmd=(timeout 180 "${_stf_cmd[@]}") ;;
         esac
+        if "${_stf_cmd[@]}" && [ -f "${TC_SIM_OUT}/${DMS}.single.stf" ]; then
+            echo "STF ready: ${TC_SIM_OUT}/${DMS}.single.stf"
+        else
+            case "${TC_STAGE_DIR}" in
+                *stage5-scaling*)
+                    echo "WARNING: STF conversion failed; keeping ${DMS}.avt (sim results are valid)" >&2
+                    ;;
+                *)
+                    echo "ERROR: STF conversion finished but ${DMS}.single.stf missing" >&2
+                    stf_failed=1
+                    ;;
+            esac
+        fi
+    fi
+fi
+
+if [ "${sim_ok}" = 0 ] || [ "${stf_failed}" = 1 ]; then
+    echo "Event files: run did not finish cleanly; deleting nothing" >&2
+    [ "${stf_failed}" = 1 ] && exit 1
+elif [ "${keep_dms}" = 1 ] && [ "${keep_stf}" = 1 ]; then
+    echo "Event files: keep ${DMS}.dms, ${DMS}.avt and ${DMS}.single.stf"
+else
+    if [ "${keep_dms}" = 0 ] && [ "${produced_dms}" = 1 ]; then
+        rm -f "${TC_SIM_OUT}/${DMS}.dms"
+        echo "Event files: deleted ${TC_SIM_OUT}/${DMS}.dms"
+    fi
+    if [ "${keep_stf}" = 0 ] && [ "${produced_avt}" = 1 ]; then
+        rm -f "${TC_SIM_OUT}/${DMS}.avt"
+        echo "Event files: deleted ${TC_SIM_OUT}/${DMS}.avt; STF conversion skipped"
     fi
 fi
 

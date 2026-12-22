@@ -100,30 +100,32 @@ _measured_harvest_stf() {
     shift 3
     local dir stf dest
     dest="${prefix}/${stf_stem}.single.stf"
+    local newest="" newest_m=0 m
     for dir in "${prefix}" "$@"; do
         [ -n "${dir}" ] && [ -d "${dir}" ] || continue
         for stf in \
-            "${dir}/${stf_stem}.single.stf" \
-            "${dir}/${stf_stem}.stf" \
             "${dir}/${stf_stem}" \
-            "${dir}/${bin_stem}.single.stf" \
+            "${dir}/${stf_stem}.stf" \
+            "${dir}/${stf_stem}.single.stf" \
+            "${dir}/${bin_stem}" \
             "${dir}/${bin_stem}.stf" \
-            "${dir}/${bin_stem}"; do
+            "${dir}/${bin_stem}.single.stf"; do
             if [ -f "${stf}" ] && [ "$(wc -c < "${stf}" | tr -d ' ')" -ge 50 ]; then
-                if [ "${stf}" != "${dest}" ]; then
-                    cp -f "${stf}" "${dest}"
-                    if [ "${dir}" != "${prefix}" ]; then
-                        mv -f "${dir}/${bin_stem}".stf* "${prefix}/" 2>/dev/null || true
-                        if [ -f "${dir}/${bin_stem}" ]; then
-                            mv -f "${dir}/${bin_stem}" "${prefix}/" 2>/dev/null || true
-                        fi
-                    fi
+                m=$(stat -c '%Y' "${stf}")
+                if [ -z "${newest}" ] || [ "${m}" -gt "${newest_m}" ]; then
+                    newest="${stf}"
+                    newest_m="${m}"
                 fi
-                echo "STF ready: ${dest}"
-                return 0
             fi
         done
     done
+    if [ -n "${newest}" ]; then
+        if [ "${newest}" != "${dest}" ]; then
+            cp -f "${newest}" "${dest}"
+        fi
+        echo "STF ready: ${dest}"
+        return 0
+    fi
     return 1
 }
 
@@ -179,6 +181,37 @@ measured_srun_traced() {
     ls -la "${prefix}" >&2 || true
     ls -la "${MEASURED_BENCH_DIR:-.}"/*.stf* >&2 || true
     return 1
+}
+
+# 10 untimed warm-up steps are not printed. Every printed step is scored.
+# Prints: mean_of_max  median_of_max  min  max  n  median_of_per_step_median
+measured_parse_iter_max() {
+    local logfile=$1
+    python3 - "$logfile" <<'PY'
+import re, sys, statistics
+path = sys.argv[1]
+maxes, meds = {}, {}
+with open(path, errors="replace") as f:
+    for line in f:
+        m = re.match(r"iter_max_seconds=(\d+)\s+([0-9.eE+-]+)", line.strip())
+        d = re.match(r"iter_median_seconds=(\d+)\s+([0-9.eE+-]+)", line.strip())
+        if m:
+            maxes[int(m.group(1))] = float(m.group(2))
+        elif d:
+            meds[int(d.group(1))] = float(d.group(2))
+if not maxes:
+    sys.stderr.write("ERROR: no iter_max_seconds lines in %s\n" % path)
+    sys.exit(1)
+steps = sorted(maxes)
+if any(i not in meds for i in steps):
+    sys.stderr.write("ERROR: iter_median_seconds missing in %s\n" % path)
+    sys.exit(1)
+scored = [maxes[i] for i in steps]
+rank_med = [meds[i] for i in steps]
+print("%.6f %.6f %.6f %.6f %d %.6f" % (
+    sum(scored) / len(scored), statistics.median(scored),
+    min(scored), max(scored), len(scored), statistics.median(rank_med)))
+PY
 }
 
 measured_tsv_append() {

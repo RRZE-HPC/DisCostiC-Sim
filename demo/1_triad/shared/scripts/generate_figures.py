@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import csv
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -108,7 +109,7 @@ def save_figure(fig, path: Path) -> None:
 
 
 
-def apply_thesis_style() -> None:
+def apply_plot_style() -> None:
     plt.rcParams.update(
         {
             "font.family": "DejaVu Sans",
@@ -197,14 +198,14 @@ def draw_ecm_stack(ax, arch: str, vals: dict, *, subtitle: str = "") -> None:
 
 def make_stage1() -> list[Path]:
     """Stage 1 ECM breakdown plus the -O3 / -O1 comparison."""
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage1-ecm-modeling/figures"
     paths: list[Path] = []
 
-    icx_o3_cfg = TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-100/STREAM_FILE_ecm.cfg"
-    spr_o3_cfg = TC_ROOT / "stage2-single-timestep/results/simulated/spr-socket-100/STREAM_FILE_ecm.cfg"
-    icx_o1_cfg = TC_ROOT / "stage2-single-timestep/results/simulated-o1/icx-socket-100/STREAM_FILE_ecm.cfg"
-    spr_o1_cfg = TC_ROOT / "stage2-single-timestep/results/simulated-o1/spr-socket-100/STREAM_FILE_ecm.cfg"
+    icx_o3_cfg = TC_ROOT / "stage2-single-timestep/results/simulated/icx-socket-1/STREAM_FILE_ecm.cfg"
+    spr_o3_cfg = TC_ROOT / "stage2-single-timestep/results/simulated/spr-socket-1/STREAM_FILE_ecm.cfg"
+    icx_o1_cfg = TC_ROOT / "stage2-single-timestep/results/simulated-o1/icx-socket-1/STREAM_FILE_ecm.cfg"
+    spr_o1_cfg = TC_ROOT / "stage2-single-timestep/results/simulated-o1/spr-socket-1/STREAM_FILE_ecm.cfg"
     log_source("ECM ICX -O3", icx_o3_cfg)
     log_source("ECM SPR -O3", spr_o3_cfg)
     log_source("ECM ICX -O1", icx_o1_cfg)
@@ -589,19 +590,19 @@ def log_stf(label: str, path: Path) -> None:
 
 
 def make_stage2() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage2-single-timestep/figures"
     fig_o1 = TC_ROOT / "stage2-single-timestep/figures-o1"
-    meas_tsv = TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-100.tsv"
-    meas_o1_tsv = TC_ROOT / "stage2-single-timestep/results/measured-o1/stage2-measured-100.tsv"
+    meas_tsv = TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv"
+    meas_o1_tsv = TC_ROOT / "stage2-single-timestep/results/measured-o1/stage2-measured-1.tsv"
     log_source("measured TSV (O3)", meas_tsv)
     log_source("measured TSV (O1)", meas_o1_tsv)
     meas = parse_measured_tsv(meas_tsv)
     meas_o1 = parse_measured_tsv(meas_o1_tsv)
     configs = [
-        ("icx-tpn1-100", "ICX tpn=1\n(36 nodes)"),
-        ("icx-socket-100", "ICX socket\n(1 node)"),
-        ("spr-socket-100", "SPR socket\n(1 node)"),
+        ("icx-tpn1-1", "ICX tpn=1\n(36 nodes)"),
+        ("icx-socket-1", "ICX socket\n(1 node)"),
+        ("spr-socket-1", "SPR socket\n(1 node)"),
     ]
     labels, cfgs, meas_rows, meas_o1_rows, sim_w, o1_w = [], [], [], [], [], []
     base_csv, o1_csv = [], []
@@ -637,8 +638,8 @@ def make_stage2() -> list[Path]:
         return []
     paths: list[Path] = []
     specs = [
-        ("wall", "Wall time [s]", True),
-        ("gflops", "Performance [Gflops/s]", False),
+        ("wall", dmetrics.STAGE2_WALL_YLABEL, True),
+        ("gflops", "Performance [GFlop/s]", False),
         ("gb", "Bandwidth [GB/s] (write-allocate)", False),
     ]
 
@@ -677,7 +678,7 @@ def make_stage2() -> list[Path]:
                     sim_v = _stream_rates(m_err, s_err)[rk]
                     err = dmetrics.signed_error_pct(sim_v, meas_v)
                 extra = f"wall  sim {s_err:.2f}s / meas {m_err['wall_s']:.2f}s"
-                stem = cfg.replace("-100", "")
+                stem = cfg.removesuffix("-1")
                 draw_s2_panel(
                     ax_s, sim_v, meas_v, ylabel,
                     S2_PANEL_TITLE.get(cfg, cfg) + _s2_opt_tag(opt), err, extra_box=extra,
@@ -700,6 +701,73 @@ def make_stage2() -> list[Path]:
     if o1_csv and any(v is not None for v in o1_w):
         write_metric_csv(fig_o1 / "stage2_data.csv", o1_csv, CSV_HEADER_O1)
         paths.append(fig_o1 / "stage2_data.csv")
+    paths.extend(make_nodefill())
+    return paths
+
+
+def make_nodefill() -> list[Path]:
+    """Stage 2 node-fill curves. Problem size stays at the socket size."""
+    apply_plot_style()
+    fig_dir = TC_ROOT / "stage2-single-timestep/figures"
+    meas = parse_measured_tsv(TC_ROOT / "stage2-single-timestep/results/measured/stage2-measured-1.tsv")
+    sim_root = TC_ROOT / "stage2-single-timestep/results/simulated"
+    paths: list[Path] = []
+    for platform, prefix in (("icx", "icx-fill-"), ("spr", "spr-fill-")):
+        pts = []
+        for cfg, row in meas.items():
+            if not (cfg.startswith(prefix) and cfg.endswith("-1")):
+                continue
+            n = int(cfg[len(prefix):-2])
+            sim_s = sim_wall(sim_root / cfg)
+            if sim_s is None:
+                print(f"  skip nodefill {cfg}: missing simulation")
+                continue
+            pts.append((n, row, sim_s, cfg))
+        pts.sort()
+        if not pts:
+            continue
+        csv_rows = []
+        series = {
+            "wall": (dmetrics.STAGE2_WALL_YLABEL, [p[1]["wall_s"] for p in pts], [p[2] for p in pts]),
+            "gflops": (
+                "Performance [GFlop/s]",
+                [p[1]["gflops"] for p in pts],
+                [_stream_rates(p[1], p[2])["gflops"] for p in pts],
+            ),
+            "gb": (
+                "Bandwidth [GB/s] (write-allocate)",
+                [p[1]["gb_s"] for p in pts],
+                [_stream_rates(p[1], p[2])["gb_s"] for p in pts],
+            ),
+        }
+        xs = [p[0] for p in pts]
+        for key, (ylabel, ym, ys) in series.items():
+            fig, ax = plt.subplots(figsize=(7.2, 4.4))
+            ax.plot(xs, ym, "s-", color=C_MEAS, lw=1.8, label="Measured")
+            ax.plot(xs, ys, "o-", color=C_SIM, lw=1.8, label="Simulated")
+            ax.set_xlabel("Cores on the node")
+            ax.set_ylabel(ylabel)
+            ax.set_title(f"Stage 2 node fill · {platform.upper()} · {ylabel}")
+            ax.legend(fontsize=8)
+            ax.grid(True, alpha=0.3)
+            fig.tight_layout()
+            out = fig_dir / f"stage2-nodefill-{platform}-{key}.png"
+            save_figure(fig, out)
+            paths.append(out)
+        for n, row, sim_s, cfg in pts:
+            sr = _stream_rates(row, sim_s)
+            csv_rows.append([
+                cfg, n, f"{row['wall_s']:.6f}", f"{sim_s:.6f}",
+                f"{dmetrics.signed_error_pct(sim_s, row['wall_s']):.4f}",
+                f"{row['gflops']:.4f}", f"{sr['gflops']:.4f}",
+                f"{row['gb_s']:.4f}", f"{sr['gb_s']:.4f}",
+            ])
+        csv_path = fig_dir / f"stage2-nodefill-{platform}.csv"
+        write_metric_csv(csv_path, csv_rows, [
+            "config", "cores", "meas_wall_s", "sim_wall_s", "wall_err_pct",
+            "meas_gflops", "sim_gflops", "meas_gb_s", "sim_gb_s",
+        ])
+        paths.append(csv_path)
     return paths
 
 
@@ -707,12 +775,12 @@ CLASSIC_SIM = "DisCostiC simulation"
 CLASSIC_MEAS = "MPI benchmark"
 
 S2_PANEL_TITLE = {
-    "icx-tpn1-100": "(a) ICX, task_per_node=1\n(36 ranks × 36 nodes)",
-    "icx-socket-100": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
-    "spr-socket-100": "(c) SPR, task_per_node=52\n(full socket, 52 ranks)",
+    "icx-tpn1-1": "(a) ICX, task_per_node=1\n(36 ranks, 1 per node on 36 nodes)",
+    "icx-socket-1": "(b) ICX, task_per_node=36\n(full socket, 36 ranks)",
+    "spr-socket-1": "(c) SPR, task_per_node=52\n(full socket, 52 ranks)",
 }
 S3_PANEL_TITLE = {
-    "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks)",
+    "icx-tpn1": "(a) ICX, task_per_node=1 (36 ranks, 1 per node on 36 nodes)",
     "icx-socket": "(b) ICX, task_per_node=36 (full socket)",
     "spr-socket": "(c) SPR, task_per_node=52 (full socket)",
 }
@@ -844,7 +912,8 @@ def finish_s2_combined(fig, opt: str) -> None:
         fontsize=12, y=0.985,
     )
     fig.text(
-        0.5, 0.925, r"N≈1×10$^9$ elements, 100 iterations",
+        0.5, 0.925,
+        r"N≈1×10$^9$ elements, " + dmetrics.stage2_subtitle(),
         ha="center", fontsize=10,
     )
     fig.legend(
@@ -861,7 +930,7 @@ def finish_s2_combined(fig, opt: str) -> None:
 
 
 def make_stage3() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage3-multi-timestep/figures"
     fig_o1 = TC_ROOT / "stage3-multi-timestep/figures-o1"
     meas_tsv = TC_ROOT / "stage3-multi-timestep/results/measured/stage3-measured.tsv"
@@ -927,7 +996,7 @@ def make_stage3() -> list[Path]:
     paths: list[Path] = []
     metric_map = [
         ("wall", "Wall time [s]", "meas_w", "sim_w", "meas_o1_w", "o1_w", "s"),
-        ("gflops", "Performance [Gflops/s]", "meas_g", "sim_g", "meas_o1_g", "o1_g", ""),
+        ("gflops", "Performance [GFlop/s]", "meas_g", "sim_g", "meas_o1_g", "o1_g", ""),
         ("gb", "Bandwidth [GB/s] (write-allocate)", "meas_b", "sim_b", "meas_o1_b", "o1_b", ""),
     ]
     usable = [p for p, _ in platforms if pack[p]["meas_w"]]
@@ -996,36 +1065,19 @@ def make_stage3() -> list[Path]:
 
 
 def make_stage4() -> list[Path]:
-    print("  Stage 4: no Gantt PNG (use Intel Trace Analyzer on STF).")
-    fig_dir = TC_ROOT / "stage4-idlewave/figures"
-    fig_dir.mkdir(parents=True, exist_ok=True)
-    meas_tsv = TC_ROOT / "stage4-idlewave/results/measured/stage4-measured.tsv"
-    log_source("measured TSV (O3)", meas_tsv)
-    meas = parse_measured_tsv(meas_tsv)
-    labels, meas_rows, sim_w, dummy = [], [], [], []
-    csv_rows = []
-    for cfg, lab, stem in (
-        ("icx", "ICX idlewave\n(2 nodes, 72 ranks)", "stream-triad-idlewave"),
-        ("spr", "SPR idlewave\n(2 nodes, 104 ranks)", "stream-triad-idlewave-spr"),
-    ):
-        m = meas.get(cfg)
-        sim_dir = TC_ROOT / f"stage4-idlewave/results/simulated/{cfg}"
-        s = sim_wall(sim_dir)
-        log_source(f"sim-O3 {cfg}", sim_dir / "slurm-discostic-pass2.out")
-        if not m or s is None:
-            print(f"  skip {cfg}: missing base data")
-            continue
-        labels.append(lab)
-        meas_rows.append(m)
-        sim_w.append(s)
-        dummy.append(None)
-        csv_rows.append(csv_row(cfg, m["wall_s"], s, m, _stream_rates(m, s)))
-        print(f"  stage4 {cfg}: meas={m['wall_s']:.3f} sim={s:.3f}")
+    print("  Stage 4: idle-wave figures from step timing logs and the simulator .dms.")
+    script = TC_ROOT / "stage4-idlewave/analyze_idlewave.py"
+    subprocess.run([sys.executable, str(script)], check=True)
     paths: list[Path] = []
-    if labels:
-        paths.extend(emit_metric_set(fig_dir, "stage4", labels, meas_rows, sim_w, dummy, "Stage 4", include_o1=False))
-        write_metric_csv(fig_dir / "stage4_metrics.csv", csv_rows, CSV_HEADER)
-        paths.append(fig_dir / "stage4_metrics.csv")
+    for case in ("icx", "spr"):
+        fig_dir = TC_ROOT / f"stage4-idlewave/figures/{case}"
+        paths.extend([
+            fig_dir / "stage4-wait-heatmap.png",
+            fig_dir / "stage4-wavefront.png",
+            fig_dir / "stage4-decay.png",
+            fig_dir / "stage4-timeline.png",
+            fig_dir / "stage4_wave.csv",
+        ])
     for label, path in (
         ("STF measured ICX", TC_ROOT / "stage4-idlewave/results/measured-trace/icx/stream-triad-idlewave-measured.single.stf"),
         ("STF measured SPR", TC_ROOT / "stage4-idlewave/results/measured-trace/spr/stream-triad-idlewave-spr-measured.single.stf"),
@@ -1037,7 +1089,7 @@ def make_stage4() -> list[Path]:
 
 
 def make_stage5() -> list[Path]:
-    apply_thesis_style()
+    apply_plot_style()
     fig_dir = TC_ROOT / "stage5-scaling/figures"
     meas_tsv = TC_ROOT / "stage5-scaling/results/measured/stage5-measured.tsv"
     log_source("measured TSV (O3)", meas_tsv)
@@ -1232,7 +1284,7 @@ def main() -> int:
             (1, "stage1-ecm-modeling/figures", ["stage1-ecm-breakdown.png"]),
             (2, "stage2-single-timestep/figures", ["stage2-wall.png", "stage2-gflops.png", "stage2-gb.png"]),
             (3, "stage3-multi-timestep/figures", ["stage3-wall.png", "stage3-gflops.png", "stage3-gb.png"]),
-            (4, "stage4-idlewave/figures", ["stage4-wall.png", "stage4-gflops.png", "stage4-gb.png"]),
+            (4, "stage4-idlewave/figures/icx", ["stage4-wait-heatmap.png", "stage4-wavefront.png", "stage4-decay.png", "stage4-timeline.png"]),
             (5, "stage5-scaling/figures", [
                 "stage5-icx-wall.png", "stage5-spr-wall.png",
                 "stage5-icx-gflops.png", "stage5-spr-gflops.png",

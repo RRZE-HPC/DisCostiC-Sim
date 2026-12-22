@@ -64,6 +64,24 @@ demo/4_raytracing-opticalflow/shared/rt-of-bench/bin/
 
 _archive/
 
+# Per-rank copies the simulator writes beside the hand ECM files, and the
+# per-job scratch directory (DISCOSTIC_ECM_SUBDIR=job_<id>).
+nodelevel/configs/job_*/
+nodelevel/configs/HEAT[0-9].cfg
+nodelevel/configs/HEAT[0-9][0-9].cfg
+nodelevel/configs/HEAT[0-9][0-9][0-9].cfg
+nodelevel/configs/HEAT[0-9][0-9][0-9][0-9].cfg
+nodelevel/configs/PITRIADLBL[0-9].cfg
+nodelevel/configs/PITRIADLBL[0-9][0-9].cfg
+nodelevel/configs/PITRIADLBL[0-9][0-9][0-9].cfg
+nodelevel/configs/PITRIADLBL[0-9][0-9][0-9][0-9].cfg
+nodelevel/configs/PITRIADLBL.cfg
+
+# Kerncraft cache and the per-job scratch beside the kernel sources.
+nodelevel/kernels/.*_kerncraft
+nodelevel/kernels/.*_kerncraft.preserved-shared/
+nodelevel/kernels/kerncraft-scratch/
+
 *.dms
 *.csv
 *.tsv
@@ -73,6 +91,8 @@ _archive/
 *.evt
 *.avt
 *.stf
+*.bmp
+*.otf2
 *.cache
 *.prot
 **/results/measured-trace/**/*-measured

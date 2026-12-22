@@ -25,13 +25,17 @@ export MEASURED_CPU_FREQ=2400000-2400000:performance
 export MEASURED_CPU_BIND="map_cpu:0"
 export MEASURED_SRUN_EXTRA="-N 36 --ntasks-per-node=1"
 measured_benchmark_prepare
-TSV="${OUT}/stage2-measured-100.tsv"
+TSV="${OUT}/stage2-measured-1.tsv"
 FRAG="${OUT}/tsv_fragments/job_${SLURM_JOB_ID}.tsv"
-tmp="${OUT}/icx-tpn1-100.out"
-measured_srun_to_file 36 "${CFG}" "${tmp}"
-read -r wall med nsteps < <(measured_parse_wall_seconds "${tmp}")
+tmp="${OUT}/icx-tpn1-1.out"
+work_cfg="$(mktemp)"
+awk '/^numTimeStep/ { print "numTimeStep = 19"; next } /^warmup_steps/ { print "warmup_steps = 9"; next } { print }' "${CFG}" > "${work_cfg}"
+measured_srun_to_file 36 "${work_cfg}" "${tmp}"
+read -r wall med mn mx nrep rmed < <(measured_parse_steady_steps "${tmp}")
 pi=$(awk '/^piSize/{print $3}' "${CFG}")
 arr=$(awk '/^arraySize/{print $3}' "${CFG}")
-echo -e "icx-tpn1-100\t${pi}\t${arr}\t${nsteps}\t36\t${wall}\t${med}\tok" > "${FRAG}"
+rm -f "${work_cfg}"
+TSV_HEADER=$'config\tpiSize\tarraySize\tntimes\tnprocs\twall_seconds\tmedian_step_s\tcheck\twall_min\twall_max\tn_repeats\twall_rank_median\twall_step_max_median'
+echo -e "icx-tpn1-1\t${pi}\t${arr}\t1\t36\t${wall}\t${wall}\tok\t${mn}\t${mx}\t${nrep}\t${rmed}\t${med}" > "${FRAG}"
 measured_tsv_append "${TSV}" "${FRAG}"
-echo "ICX tpn1 Stage 2 measured done wall=${wall}s"
+echo "ICX tpn1 Stage 2 measured done wall=${med}s repeats=${nrep}"

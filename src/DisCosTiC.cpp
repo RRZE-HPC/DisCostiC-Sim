@@ -530,7 +530,10 @@ int main(int argc, char **argv)
                     //new collective operation
                     break;
                 default:
-                    std::cerr << "YET NOT IMPLEMENTED!" << std::endl;
+                    std::cerr << "YET NOT IMPLEMENTED! : type " << (int)op.type
+                              << " rank " << rank
+                              << " operation index " << numOpsInQueue << std::endl;
+                    MPI_Abort(MPI_COMM_WORLD, 1);
                 }
 #endif
                 execTime = op.bufSize;
@@ -1615,8 +1618,10 @@ int main(int argc, char **argv)
                 break;
 
                 default:
-                    std::cout << "YET NOT IMPLEMENTED! : " << (int)operation.type << std::endl;
-                    break;
+                    std::cerr << "YET NOT IMPLEMENTED! : type " << (int)operation.type
+                              << " rank " << operation.rank
+                              << " operation index " << numOpsInQueue << std::endl;
+                    MPI_Abort(MPI_COMM_WORLD, 1);
                 }
 
                 std::sort(finishedRankList.begin(), finishedRankList.end());
@@ -1675,7 +1680,10 @@ int main(int argc, char **argv)
                             break;
 
                         default:
-                            std::cerr << "YET NOT IMPLEMENTED!" << std::endl;
+                            std::cerr << "YET NOT IMPLEMENTED! : type " << (int)op.type
+                                      << " rank " << rank
+                                      << " operation index " << numOpsInQueue << std::endl;
+                            MPI_Abort(MPI_COMM_WORLD, 1);
                         }
 
                         operation = op;

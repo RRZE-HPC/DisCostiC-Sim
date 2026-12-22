@@ -481,6 +481,124 @@ relax(struct domain_t *domain, int src_grid_idx, int dst_grid_idx)
  * The active_grid and iterations_performed member of @p domain will be updated
  * upon return.
  */
+#define HEAT_WARMUP 10
+
+static int cmp_double(const void *a, const void *b)
+{
+    double da = *(const double *)a;
+    double db = *(const double *)b;
+    return (da > db) - (da < db);
+}
+
+static double median_of(double *v, int n)
+{
+    qsort(v, (size_t)n, sizeof(double), cmp_double);
+    if (n % 2)
+        return v[n / 2];
+    return 0.5 * (v[n / 2 - 1] + v[n / 2]);
+}
+
+static double
+heat_median(double *v, int n)
+{
+    int i, j;
+    for (i = 1; i < n; ++i)
+    {
+        double key = v[i];
+        j = i - 1;
+        while (j >= 0 && v[j] > key)
+        {
+            v[j + 1] = v[j];
+            --j;
+        }
+        v[j + 1] = key;
+    }
+    if (n <= 0)
+        return 0.0;
+    if (n % 2)
+        return v[n / 2];
+    return 0.5 * (v[n / 2 - 1] + v[n / 2]);
+}
+
+static void
+heat_idlewave_inject(struct domain_t *domain, int *src_grid_idx, int *dst_grid_idx,
+                     int rank, int iter, int idle_rank, int idle_step, int idle_mult,
+                     double *settle, int nsettle)
+{
+    int extra, tmp;
+    if (!(idle_mult > 0 && rank == idle_rank && iter == idle_step))
+        return;
+    if (nsettle <= 0)
+    {
+        fprintf(stderr, "idlewave_delay rank=%d step=%d ERROR: no settling samples\n", rank, iter);
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+    double median = heat_median(settle, nsettle);
+    double target = (double)idle_mult * median;
+    double t0 = MPI_Wtime();
+    double first25 = -1.0;
+    extra = 0;
+    do
+    {
+        relax(domain, *src_grid_idx, *dst_grid_idx);
+        tmp = *src_grid_idx;
+        *src_grid_idx = *dst_grid_idx;
+        *dst_grid_idx = tmp;
+        ++extra;
+        if (extra == 25)
+            first25 = MPI_Wtime() - t0;
+    } while ((MPI_Wtime() - t0) < target && extra < 1000000);
+    double achieved = MPI_Wtime() - t0;
+    printf("idlewave_delay rank=%d step=%d median_first_comp_s=%.9e target_s=%.9e achieved_s=%.9e extra_ops=%d first25_s=%.9e\n",
+           rank, iter, median, target, achieved, extra, first25);
+    fflush(stdout);
+}
+
+static void
+heat_write_timing(const char *path, int rank, int nprocs, int ntimes,
+                  const double *t_comp, const double *t_injected, const double *t_wait)
+{
+    double *local = (double *)malloc((size_t)ntimes * 3 * sizeof(double));
+    double *all = NULL;
+    int r, s;
+    if (!local)
+    {
+        fprintf(stderr, "timing buffer alloc failed on rank %d\n", rank);
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+    for (s = 0; s < ntimes; ++s)
+    {
+        local[3 * s + 0] = t_comp[s];
+        local[3 * s + 1] = t_injected[s];
+        local[3 * s + 2] = t_wait[s];
+    }
+    if (rank == 0)
+        all = (double *)malloc((size_t)nprocs * (size_t)ntimes * 3 * sizeof(double));
+    MPI_Gather(local, ntimes * 3, MPI_DOUBLE, all, ntimes * 3, MPI_DOUBLE, 0, MPI_COMM_WORLD);
+    if (rank == 0)
+    {
+        FILE *fp = fopen(path, "w");
+        if (!fp)
+        {
+            fprintf(stderr, "cannot write %s\n", path);
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+        fprintf(fp, "rank,step,t_comp,t_injected,t_wait\n");
+        for (r = 0; r < nprocs; ++r)
+        {
+            for (s = 0; s < ntimes; ++s)
+            {
+                int idx = (r * ntimes + s) * 3;
+                fprintf(fp, "%d,%d,%.9e,%.9e,%.9e\n",
+                        r, s, all[idx], all[idx + 1], all[idx + 2]);
+            }
+        }
+        fclose(fp);
+        free(all);
+    }
+    free(local);
+}
+
 static double
 iterate(struct domain_t *domain)
 {
@@ -494,40 +612,232 @@ iterate(struct domain_t *domain)
     const char *env_rank = getenv("HEAT_IDLEWAVE_RANK");
     const char *env_step = getenv("HEAT_IDLEWAVE_STEP");
     const char *env_mult = getenv("HEAT_IDLEWAVE_MULT");
+    const char *timing_path = getenv("HEAT_STEP_TIMING");
+    int timing = timing_path && timing_path[0];
+    double *log_comp = NULL, *log_inj = NULL, *log_wait = NULL;
+    double *log_relax_start = NULL, *log_relax_end = NULL;
     if (env_rank && env_step && env_mult)
     {
         idle_rank = atoi(env_rank);
         idle_step = atoi(env_step);
         idle_mult = atoi(env_mult);
     }
+    double *settle = NULL;
+    int nsettle = 0;
+    if (idle_mult > 0 && idle_step > 0)
+    {
+        settle = (double *)calloc((size_t)idle_step, sizeof(double));
+        if (!settle)
+        {
+            fprintf(stderr, "idlewave settle alloc failed on rank %d\n", rank);
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+    }
+
+    /* HEAT_PER_ITER=1 prints one slowest-rank time per iteration.
+       Unset (every existing job) keeps this loop and the wall_seconds line. */
+    const char *per_iter_env = getenv("HEAT_PER_ITER");
+    int per_iter = per_iter_env && strcmp(per_iter_env, "1") == 0;
+
+    if (per_iter)
+    {
+        int w;
+        for (w = 0; w < HEAT_WARMUP; ++w)
+        {
+            exchange(domain, src_grid_idx);
+            relax(domain, src_grid_idx, dst_grid_idx);
+            int tmp = src_grid_idx;
+            src_grid_idx = dst_grid_idx;
+            dst_grid_idx = tmp;
+        }
+    }
+
+    /* HEAT_STEP_START=<path> records each rank's MPI_Wtime at the start of
+       the timed loop. Off unless set. The timed loop itself has no barrier.
+       The timestamp is taken after the logging collective, so it is the
+       start of the timed loop rather than the arrival at this block. */
+    const char *start_path = getenv("HEAT_STEP_START");
+    if (start_path && start_path[0])
+    {
+        double *all_start = NULL;
+        if (rank == 0)
+            all_start = (double *)malloc((size_t)domain->comm_size * sizeof(double));
+        MPI_Barrier(MPI_COMM_WORLD);
+        double t_start = MPI_Wtime();
+        MPI_Gather(&t_start, 1, MPI_DOUBLE, all_start, 1, MPI_DOUBLE, 0, MPI_COMM_WORLD);
+        if (rank == 0)
+        {
+            FILE *fp = fopen(start_path, "w");
+            int r;
+            if (!fp)
+            {
+                fprintf(stderr, "cannot write %s\n", start_path);
+                MPI_Abort(MPI_COMM_WORLD, 1);
+            }
+            fprintf(fp, "rank,t_start\n");
+            for (r = 0; r < domain->comm_size; ++r)
+                fprintf(fp, "%d,%.9e\n", r, all_start[r]);
+            fclose(fp);
+            free(all_start);
+        }
+    }
+
+    /* Timing logs start every rank together. HEAT_STEP_START already barriers. */
+    if (timing && !(start_path && start_path[0]))
+        MPI_Barrier(MPI_COMM_WORLD);
 
     double t = MPI_Wtime();
 
-    for (int iter = 0; iter < n_iterations; ++iter)
+    if (timing)
     {
-        exchange(domain, src_grid_idx);
-        relax(domain, src_grid_idx, dst_grid_idx);
-
-        int tmp = src_grid_idx;
-        src_grid_idx = dst_grid_idx;
-        dst_grid_idx = tmp;
-
-        /* Match DisCostiC idlewave: 25 extra COMP on which_rank at at_timestep. */
-        if (idle_mult > 0 && rank == idle_rank && iter == idle_step)
+        log_comp = (double *)calloc((size_t)n_iterations, sizeof(double));
+        log_inj = (double *)calloc((size_t)n_iterations, sizeof(double));
+        log_wait = (double *)calloc((size_t)n_iterations, sizeof(double));
+        log_relax_start = (double *)calloc((size_t)n_iterations, sizeof(double));
+        log_relax_end = (double *)calloc((size_t)n_iterations, sizeof(double));
+        if (!log_comp || !log_inj || !log_wait || !log_relax_start || !log_relax_end)
         {
-            for (int extra = 0; extra < idle_mult; ++extra)
+            fprintf(stderr, "timing alloc failed on rank %d\n", rank);
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+    }
+
+    if (!per_iter && !timing && idle_mult <= 0)
+    {
+        for (int iter = 0; iter < n_iterations; ++iter)
+        {
+            exchange(domain, src_grid_idx);
+            relax(domain, src_grid_idx, dst_grid_idx);
+
+            int tmp = src_grid_idx;
+            src_grid_idx = dst_grid_idx;
+            dst_grid_idx = tmp;
+
+            ++domain->iterations_performed;
+        }
+    }
+    else if (!per_iter)
+    {
+        for (int iter = 0; iter < n_iterations; ++iter)
+        {
+            double t0 = 0.0, t1 = 0.0;
+            int injected = (idle_mult > 0 && rank == idle_rank && iter == idle_step);
+            /* Match DisCostiC idlewave: extra relaxes before this step's halo. */
+            if (timing)
+                t0 = MPI_Wtime();
+            if (injected)
+                heat_idlewave_inject(domain, &src_grid_idx, &dst_grid_idx,
+                                     rank, iter, idle_rank, idle_step, idle_mult,
+                                     settle, nsettle);
+            if (timing)
+                t1 = MPI_Wtime();
+            exchange(domain, src_grid_idx);
+            double relax0 = (timing || (rank == idle_rank && iter < idle_step)) ? MPI_Wtime() : 0.0;
+            if (timing)
+                log_relax_start[iter] = relax0;
+            relax(domain, src_grid_idx, dst_grid_idx);
+            double relax1 = (timing || (rank == idle_rank && iter < idle_step)) ? MPI_Wtime() : 0.0;
+            if (rank == idle_rank && iter < idle_step)
+                settle[nsettle++] = relax1 - relax0;
+            if (timing)
             {
+                log_relax_end[iter] = relax1;
+                log_inj[iter] = injected ? (t1 - t0) : 0.0;
+                log_comp[iter] = log_relax_end[iter] - log_relax_start[iter];
+            }
+
+            int tmp = src_grid_idx;
+            src_grid_idx = dst_grid_idx;
+            dst_grid_idx = tmp;
+
+            ++domain->iterations_performed;
+        }
+    }
+    else
+    {
+        int nprocs = domain->comm_size;
+        double *all = NULL;
+        if (rank == 0)
+            all = (double *)malloc((size_t)nprocs * sizeof(double));
+        for (int iter = 0; iter < n_iterations; ++iter)
+        {
+            MPI_Barrier(MPI_COMM_WORLD);
+            double t_iter = MPI_Wtime();
+            if (!timing && idle_mult <= 0)
+            {
+                exchange(domain, src_grid_idx);
                 relax(domain, src_grid_idx, dst_grid_idx);
-                tmp = src_grid_idx;
+                int tmp = src_grid_idx;
                 src_grid_idx = dst_grid_idx;
                 dst_grid_idx = tmp;
             }
-        }
+            else
+            {
+            double t0 = 0.0, t1 = 0.0;
+            int injected = (idle_mult > 0 && rank == idle_rank && iter == idle_step);
+            if (timing)
+                t0 = MPI_Wtime();
+            if (injected)
+                heat_idlewave_inject(domain, &src_grid_idx, &dst_grid_idx,
+                                     rank, iter, idle_rank, idle_step, idle_mult,
+                                     settle, nsettle);
+            if (timing)
+                t1 = MPI_Wtime();
+            exchange(domain, src_grid_idx);
+            double relax0 = (timing || (rank == idle_rank && iter < idle_step)) ? MPI_Wtime() : 0.0;
+            if (timing)
+                log_relax_start[iter] = relax0;
+            relax(domain, src_grid_idx, dst_grid_idx);
+            double relax1 = (timing || (rank == idle_rank && iter < idle_step)) ? MPI_Wtime() : 0.0;
+            if (rank == idle_rank && iter < idle_step)
+                settle[nsettle++] = relax1 - relax0;
+            if (timing)
+            {
+                log_relax_end[iter] = relax1;
+                log_inj[iter] = injected ? (t1 - t0) : 0.0;
+                log_comp[iter] = log_relax_end[iter] - log_relax_start[iter];
+            }
 
-        ++domain->iterations_performed;
+            int tmp = src_grid_idx;
+            src_grid_idx = dst_grid_idx;
+            dst_grid_idx = tmp;
+            }
+
+            ++domain->iterations_performed;
+            t_iter = MPI_Wtime() - t_iter;
+            MPI_Gather(&t_iter, 1, MPI_DOUBLE, all, 1, MPI_DOUBLE, 0, MPI_COMM_WORLD);
+            if (rank == 0)
+            {
+                double tmax = all[0];
+                int i;
+                for (i = 1; i < nprocs; ++i)
+                    if (all[i] > tmax)
+                        tmax = all[i];
+                printf("iter_max_seconds=%d %.6f\n", iter, tmax);
+                printf("iter_median_seconds=%d %.6f\n", iter, median_of(all, nprocs));
+            }
+        }
+        free(all);
     }
 
     t = MPI_Wtime() - t;
+
+    if (timing)
+    {
+        /* t_wait: end of this relax to start of the next relax, excluding the
+           next step's injected relaxes. Last step has no following compute. */
+        int iter;
+        for (iter = 0; iter < n_iterations - 1; ++iter)
+            log_wait[iter] = log_relax_start[iter + 1] - log_relax_end[iter] - log_inj[iter + 1];
+        log_wait[n_iterations - 1] = 0.0;
+        heat_write_timing(timing_path, rank, domain->comm_size, n_iterations,
+                          log_comp, log_inj, log_wait);
+        free(log_comp);
+        free(log_inj);
+        free(log_wait);
+        free(log_relax_start);
+        free(log_relax_end);
+    }
 
     domain->active_grid = src_grid_idx;
 

@@ -10,8 +10,11 @@ mkdir -p \
   "${SCRIPT_DIR}/stage1-ecm-modeling/results/measured" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/measured" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-socket-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-socket-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-tpn1-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/icx-tpn1-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/spr-socket-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/simulated/spr-socket-1" \
   "${SCRIPT_DIR}/stage3-multi-timestep/results/measured" \
   "${SCRIPT_DIR}/stage3-multi-timestep/results/simulated/icx-socket-100" \
   "${SCRIPT_DIR}/stage3-multi-timestep/results/simulated/icx-socket-1000" \
@@ -57,8 +60,11 @@ mkdir -p \
   "${SCRIPT_DIR}/stage2-single-timestep/figures-o1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/measured-o1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/simulated-o1/icx-socket-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/simulated-o1/icx-socket-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/simulated-o1/icx-tpn1-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/simulated-o1/icx-tpn1-1" \
   "${SCRIPT_DIR}/stage2-single-timestep/results/simulated-o1/spr-socket-100" \
+  "${SCRIPT_DIR}/stage2-single-timestep/results/simulated-o1/spr-socket-1" \
   "${SCRIPT_DIR}/stage3-multi-timestep/figures" \
   "${SCRIPT_DIR}/stage3-multi-timestep/figures-o1" \
   "${SCRIPT_DIR}/stage3-multi-timestep/results/measured-o1" \
